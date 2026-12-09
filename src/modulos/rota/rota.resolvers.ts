@@ -1,0 +1,297 @@
+import { CategoriasCarros, Prisma, Rota } from "@prisma/client";
+import { prisma } from "../../prisma";
+import { obterAdminId } from "../admin_usuario/admin_usuarios.resolvers";
+
+type LinhaRota = {
+  linha: number;
+  id?: string | null;
+  origem: string;
+  destino: string;
+  tributacao?: string | null;
+  rotaValores: ValorImportacao[];
+};
+
+const camposMonetarios = [
+  "valorViagem",
+  "valorViagemRepasse",
+  "valorHoraParada",
+  "valorHoraParadaRepasse",
+  "valorDeslocamento",
+  "valorDeslocamentoRepasse",
+] as const;
+
+type ValorImportacao = Partial<Record<typeof camposMonetarios[number], number | null>> & {
+  categoria: CategoriasCarros;
+  pedagioId?: string | null;
+};
+
+type ValoresCategoria = Record<typeof camposMonetarios[number], number> & {
+  categoria: CategoriasCarros;
+  valorPedagio: number | null;
+};
+
+const categorias = Object.values(CategoriasCarros);
+
+function normalizarValores(linha: number, valores: ValorImportacao[]): ValoresCategoria[] {
+  if (valores.length !== categorias.length || categorias.some(
+    (categoria) => valores.filter((valor) => valor.categoria === categoria).length !== 1,
+  )) {
+    throw new Error(`Linha ${linha}: informe um conjunto de valores para cada uma das seis categorias.`);
+  }
+  return valores.map((valor) => {
+    const { categoria, pedagioId } = valor;
+    const monetarios = Object.fromEntries(camposMonetarios.map((campo) => {
+      const quantia = valor[campo] ?? 0;
+      if (!/^-?\d{1,8}(?:\.\d{1,2})?$/.test(String(quantia))) {
+        throw new Error(`Linha ${linha}, ${categoria}: valor inválido em ${campo}.`);
+      }
+      return [campo, quantia];
+    })) as Record<typeof camposMonetarios[number], number>;
+    if (pedagioId != null && (!/^[1-9]\d*$/.test(pedagioId) || Number(pedagioId) > 2147483647)) {
+      throw new Error(`Linha ${linha}, ${categoria}: ID de pedágio inválido.`);
+    }
+    return { ...monetarios, categoria, valorPedagio: pedagioId == null ? null : Number(pedagioId) };
+  });
+}
+
+async function criarRotaComCategorias(
+  tx: Prisma.TransactionClient,
+  data: Prisma.RotaUncheckedCreateInput,
+  valores?: ValoresCategoria[],
+) {
+  const rota = await tx.rota.create({ data });
+  await tx.rotaValor.createMany({
+    data: (valores ?? categorias.map((categoria) => ({
+      categoria,
+      valorViagem: 0,
+      valorViagemRepasse: 0,
+      valorHoraParada: 0,
+      valorHoraParadaRepasse: 0,
+      valorDeslocamento: 0,
+      valorDeslocamentoRepasse: 0,
+      valorPedagio: null,
+    }))).map((valor) => ({
+      ...valor,
+      rotaId: rota.id,
+      empresaClienteId: rota.empresaClienteId,
+      operadoraId: rota.operadoraId,
+    })),
+  });
+  return rota;
+}
+
+export const modeloRotaResolvers = {
+  Query: {
+    rotas: () => prisma.rota.findMany(),
+    rota: (_: any, { id }: { id: number }) =>
+      prisma.rota.findUnique({ where: { id: Number(id) } }),
+    rotaEmpresaClienteId: (_: any, { id }: { id: number }) =>
+      prisma.rota.findMany({ where: { empresaClienteId: Number(id) } }),
+  },
+
+  Rota: {
+    operadoraId: (obj: Rota) =>
+      prisma.operadora.findUnique({ where: { id: obj.operadoraId } }),
+
+    empresaClienteId: (obj: Rota) => {
+      if (!obj.empresaClienteId) return null;
+      return prisma.empresaCliente.findUnique({
+        where: { id: obj.empresaClienteId },
+      });
+    },
+
+    rotaValor: (obj: Rota) =>
+      prisma.rotaValor.findMany({ where: { rotaId: obj.id } }),
+  },
+
+  Mutation: {
+    importarRotas: async (
+      _: unknown,
+      { empresaId, linhas }: { empresaId: string; linhas: LinhaRota[] },
+      { req }: { req: { headers: { authorization?: string } } },
+    ) => {
+      const adminId = obterAdminId(req.headers.authorization);
+      if (!/^[1-9]\d{0,18}$/.test(empresaId) || BigInt(empresaId) > 9223372036854775807n) {
+        throw new Error("Empresa inválida.");
+      }
+      if (!linhas.length || linhas.length > 500) {
+        throw new Error("O CSV deve conter de 1 a 500 rotas.");
+      }
+
+      const ids = new Set<number>();
+      const registros = linhas.map(({ linha, id, origem, destino, tributacao, rotaValores }) => {
+        if (!origem.trim() || !destino.trim()) {
+          throw new Error(`Linha ${linha}: preencha origem e destino.`);
+        }
+        const rotaId = id == null ? null : Number(id);
+        if (id != null && (!/^[1-9]\d*$/.test(id) || Number(id) > 2147483647)) {
+          throw new Error(`Linha ${linha}: ID inválido.`);
+        }
+        if (rotaId !== null) {
+          if (ids.has(rotaId)) throw new Error(`Linha ${linha}: ID ${rotaId} repetido.`);
+          ids.add(rotaId);
+        }
+        return {
+          linha,
+          rotaId,
+          data: { origem, destino, tributacao: tributacao || null },
+          valores: normalizarValores(linha, rotaValores),
+        };
+      });
+
+      return prisma.$transaction(async (tx) => {
+        const admin = await tx.adminUsuario.findUnique({
+          where: { id: adminId },
+          select: { operadoraId: true, statusAdminOperadora: true, funcao: true },
+        });
+        if (admin?.funcao !== "Master") {
+          throw new Error("A importação de rotas é exclusiva para usuários Master.");
+        }
+        if (!admin?.operadoraId || admin.statusAdminOperadora === false) {
+          throw new Error("Operadora indisponível para esta sessão.");
+        }
+        const empresa = await tx.empresaCliente.findFirst({
+          where: { id: BigInt(empresaId), operadoraId: admin.operadoraId },
+          select: { id: true },
+        });
+        if (!empresa) throw new Error("Empresa indisponível para esta operadora.");
+        const escopo = { empresaClienteId: empresa.id, operadoraId: admin.operadoraId };
+        const existentes = new Set((await tx.rota.findMany({
+          where: { ...escopo, id: { in: [...ids] } },
+          select: { id: true },
+        })).map(({ id }) => id));
+
+        const invalidas = registros.filter(({ rotaId }) => rotaId !== null && !existentes.has(rotaId));
+        if (invalidas.length) {
+          throw new Error(invalidas.map(({ linha, rotaId }) =>
+            `Linha ${linha}: rota ${rotaId} não encontrada nesta empresa.`
+          ).join("\n"));
+        }
+        const pedagios = registros.flatMap(({ valores, linha }) =>
+          valores.filter(({ valorPedagio }) => valorPedagio !== null).map((valor) => ({ ...valor, linha })),
+        );
+        if (pedagios.length) {
+          const idsPedagio = [...new Set(pedagios.map(({ valorPedagio }) => valorPedagio!))];
+          const validos = new Set((await tx.pedagio.findMany({
+            where: { id: { in: idsPedagio }, operadoraId: escopo.operadoraId },
+            select: { id: true },
+          })).map(({ id }) => id));
+          const invalido = pedagios.find(({ valorPedagio }) => !validos.has(valorPedagio!));
+          if (invalido) {
+            throw new Error(`Linha ${invalido.linha}, ${invalido.categoria}: pedágio não encontrado nesta operadora.`);
+          }
+        }
+        for (const { rotaId, data, valores } of registros) {
+          if (rotaId === null) {
+            await criarRotaComCategorias(tx, { ...data, ...escopo }, valores);
+            continue;
+          }
+          await tx.rota.update({ where: { id: rotaId, ...escopo }, data });
+          await Promise.all(valores.map(({ categoria, ...quantias }) => tx.rotaValor.upsert({
+            where: { rotaId_categoria: { rotaId, categoria } },
+            create: { rotaId, categoria, ...escopo, ...quantias },
+            update: { ...escopo, ...quantias },
+          })));
+        }
+        return { criadas: registros.length - ids.size, atualizadas: ids.size };
+      }, { timeout: 30000 });
+    },
+    createRota: async (_: any, { input }: { input: any }) => {
+      const data = {
+        origem: input.origem,
+        destino: input.destino,
+        tributacao: input.tributacao,
+        operadoraId: BigInt(input.operadoraId),
+        empresaClienteId: input.empresaClienteId
+          ? BigInt(input.empresaClienteId)
+          : null,
+      };
+
+      const novaRota = await prisma.$transaction((tx) => criarRotaComCategorias(tx, data));
+
+      return await prisma.rota.findUnique({
+        where: { id: novaRota.id },
+        include: {
+          rotaValor: true,
+          vouchers: true,
+          operadora: true,
+          empresaCliente: true,
+        },
+      });
+    },
+
+    updateRotaComValores: async (_: any, { input }: any) => {
+      const { id, rotaValores, ...rotaData } = input;
+
+      const rotaId = Number(id);
+
+      return await prisma.$transaction(async (tx) => {
+        await tx.rota.update({
+          where: { id: rotaId },
+          data: {
+            origem: rotaData.origem,
+            destino: rotaData.destino,
+            tributacao: rotaData.tributacao,
+            empresaClienteId: rotaData.empresaClienteId
+              ? BigInt(rotaData.empresaClienteId)
+              : null,
+          },
+        });
+
+        await Promise.all(
+          (rotaValores ?? []).map((rv: any) =>
+            tx.rotaValor.upsert({
+              where: {
+                rotaId_categoria: {
+                  rotaId,
+                  categoria: rv.categoria,
+                },
+              },
+              create: {
+                rotaId,
+                categoria: rv.categoria,
+                empresaClienteId: rotaData.empresaClienteId
+                  ? BigInt(rotaData.empresaClienteId)
+                  : null,
+                operadoraId: BigInt(rotaData.operadoraId),
+
+                valorViagem: rv.valorViagem ?? 0,
+                valorViagemRepasse: rv.valorViagemRepasse ?? 0,
+                valorHoraParada: rv.valorHoraParada ?? 0,
+                valorHoraParadaRepasse: rv.valorHoraParadaRepasse ?? 0,
+                valorDeslocamento: rv.valorDeslocamento ?? 0,
+                valorDeslocamentoRepasse: rv.valorDeslocamentoRepasse ?? 0,
+                valorPedagio: rv.valorPedagio ?? null,
+              },
+              update: {
+                valorViagem: rv.valorViagem ?? 0,
+                valorViagemRepasse: rv.valorViagemRepasse ?? 0,
+                valorHoraParada: rv.valorHoraParada ?? 0,
+                valorHoraParadaRepasse: rv.valorHoraParadaRepasse ?? 0,
+                valorDeslocamento: rv.valorDeslocamento ?? 0,
+                valorDeslocamentoRepasse: rv.valorDeslocamentoRepasse ?? 0,
+                valorPedagio: rv.valorPedagio ?? null,
+              },
+            })
+          )
+        );
+
+        // 3) Retorna tudo atualizado
+        return tx.rota.findUnique({
+          where: { id: rotaId },
+          include: {
+            rotaValor: true,
+            vouchers: true,
+            operadora: true,
+            empresaCliente: true,
+          },
+        });
+      });
+    },
+
+    updateRota: (_: any, { id, data }: { id: number; data: any }) =>
+      prisma.rota.update({ where: { id: Number(id) }, data }),
+    deleteRota: (_: any, { id }: { id: number }) =>
+      prisma.rota.delete({ where: { id: Number(id) } }),
+  },
+};
