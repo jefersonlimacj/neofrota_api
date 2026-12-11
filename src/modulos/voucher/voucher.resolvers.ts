@@ -1,5 +1,6 @@
 import { VoucherPassageiro } from "@prisma/client";
 import { prisma } from "../../prisma";
+import { validarMotoristasDisponiveis } from "../motorista/motoristaOperacional";
 
 export const voucherResolvers = {
   Query: {
@@ -377,6 +378,8 @@ export const voucherResolvers = {
   Mutation: {
     criarVoucher: async (_: any, { input }: any) => {
       const { passageiros, ...voucherData } = input;
+      const motoristaId = BigInt(voucherData.motoristaId);
+      await validarMotoristasDisponiveis([motoristaId]);
 
       try {
         return await prisma.voucher.create({
@@ -384,7 +387,7 @@ export const voucherResolvers = {
             ...voucherData,
             empresaClienteId: BigInt(voucherData.empresaClienteId),
             unidadeClienteId: BigInt(voucherData.unidadeClienteId),
-            motoristaId: BigInt(voucherData.motoristaId),
+            motoristaId,
             solicitanteId: BigInt(voucherData.solicitanteId),
             adminUsuarioId: BigInt(voucherData.adminUsuarioId),
             operadoraId: BigInt(voucherData.operadoraId),
@@ -452,6 +455,7 @@ export const voucherResolvers = {
 
       return await prisma.$transaction(
         async (tx) => {
+          await validarMotoristasDisponiveis(vouchersData.map((voucher: { motoristaId: bigint }) => voucher.motoristaId), tx);
           const vouchersCriados = [];
           for (const data of vouchersData) {
             const v: any = await tx.voucher.create({

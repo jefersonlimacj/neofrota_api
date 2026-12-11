@@ -46,6 +46,7 @@ export async function ProgramacaoDia() {
 
   for (const modelo of modelosParaHoje) {
     for (const config of modelo.configuracoes) {
+      if (config.motorista.tipoMotorista === "Excluido" || config.motorista.statusMotorista === false) continue;
       try {
         const horarioLimpo = config.horario.trim();
         const [hora, minuto] = horarioLimpo.split(":");

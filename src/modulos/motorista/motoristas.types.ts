@@ -15,6 +15,8 @@ export const motoristaTypes = gql`
     dataCriacao: String
     operadoraId: Operadora
     statusCnh: Boolean
+    placasVinculadas: [String!]!
+    veiculosControle: [VeiculoControleMotoristas!]!
   }
 
   enum MotoristaOrderByField {
@@ -34,10 +36,68 @@ export const motoristaTypes = gql`
   }
 
   type Query {
+    motoristasParaControle(filtro: FiltroControleMotoristas!): PaginaControleMotoristas!
     motoristas: [Motorista]
     motorista(id: ID!): Motorista
     motoristasOperadora(id: ID!, orderBy: MotoristaOrderByInput): [Motorista]
     motoristasAgregados(operadoraId: ID!): [Motorista]
+  }
+
+  enum ColunaControleMotoristas {
+    id
+    nome
+    email
+    cpf
+    tipoMotorista
+    placas
+    vCnh
+  }
+
+  enum SituacaoCnhControle {
+    valida
+    avencer
+    vencida
+    semdata
+  }
+
+  input FiltroControleMotoristas {
+    pagina: Int!
+    limite: Int!
+    excluidos: Boolean!
+    nome: String
+    placa: String
+    marca: String
+    modelo: String
+    tipo: String
+    cnh: SituacaoCnhControle
+    coluna: ColunaControleMotoristas!
+    direcao: SortOrder!
+  }
+
+  type PaginaControleMotoristas {
+    motoristas: [Motorista!]!
+    pagina: Int!
+    total: Int!
+    ativos: Int!
+    inativos: Int!
+    cnhsAVencer: Int!
+    cnhsVencidas: Int!
+    tipos: [String!]!
+    marcasModelos: [MarcaModeloControleMotoristas!]!
+    veiculosSemMotorista: [VeiculoControleMotoristas!]!
+  }
+
+  type MarcaModeloControleMotoristas {
+    marca: String!
+    modelo: String!
+  }
+
+  type VeiculoControleMotoristas {
+    id: Int!
+    placa: String!
+    marca: String!
+    modelo: String!
+    vinculado: Boolean!
   }
 
   input MotoristaInput {
@@ -57,7 +117,14 @@ export const motoristaTypes = gql`
     token: String!
   }
 
+  enum TipoMotoristaRestaurado {
+    Agregado
+    Funcionario
+  }
+
   type Mutation {
+    restaurarMotorista(id: ID!, tipo: TipoMotoristaRestaurado!): Motorista!
+    ativarMotorista(id: ID!): Motorista!
     createMotorista(input: MotoristaInput!): Motorista!
     updateMotorista(id: ID!, input: MotoristaInput!): Motorista!
     deleteMotorista(id: ID!, email: String!): Motorista

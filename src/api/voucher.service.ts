@@ -1,17 +1,20 @@
 
 import { prisma } from '../prisma';
+import { validarMotoristasDisponiveis } from '../modulos/motorista/motoristaOperacional';
 
 export const executarCriacaoVoucher = async (input: any) => {
   const { passageiros, ...voucherData } = input;
+  const motoristaId = BigInt(voucherData.motoristaId);
 
   try {
+    await validarMotoristasDisponiveis([motoristaId]);
     return await prisma.voucher.create({
       data: {
         ...voucherData,
         // Conversões necessárias para o Prisma/Postgres
         empresaClienteId: BigInt(voucherData.empresaClienteId),
         unidadeClienteId: BigInt(voucherData.unidadeClienteId),
-        motoristaId: BigInt(voucherData.motoristaId),
+        motoristaId,
         solicitanteId: BigInt(voucherData.solicitanteId),
         adminUsuarioId: BigInt(voucherData.adminUsuarioId),
         operadoraId: BigInt(voucherData.operadoraId),

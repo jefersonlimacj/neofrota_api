@@ -6,7 +6,7 @@ import jwt from "jsonwebtoken";
 
 const JWT_SECRET = "MINHA_CHAVE_SECRETA_SUPER_SECRETA";
 
-export function obterAdminId(authorization?: string) {
+export function obterAdminId(authorization?: string, mensagem = "Entre novamente para importar o CSV.") {
   try {
     const token = authorization?.match(/^Bearer (\S+)$/i)?.[1];
     const sessao = token && jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] });
@@ -17,7 +17,7 @@ export function obterAdminId(authorization?: string) {
   } catch {
     // Token inválido ou expirado.
   }
-  throw new Error("Entre novamente para importar o CSV.");
+  throw new Error(mensagem);
 }
 
 export const adminUsuarioResolvers = {
