@@ -17,3 +17,4 @@ export async function validarMotoristasDisponiveis(
     throw new Error(`O motorista #${motorista.id} está inativo ou excluído e não pode receber novos vouchers.`);
   }
 }
+

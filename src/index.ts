@@ -95,6 +95,3 @@ cron.schedule(
 startServer().catch((err) => {
   console.error("Erro ao iniciar o servidor:", err);
 });
-
-
-//aqui
