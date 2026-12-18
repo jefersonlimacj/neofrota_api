@@ -86,6 +86,7 @@ export const adminUsuarioResolvers = {
     ) => {
       const adminUsuario = await prisma.adminUsuario.findUnique({
         where: { email },
+        include: { operadora: { select: { statusOperadora: true } } },
       });
 
       if (!adminUsuario) {
@@ -96,6 +97,9 @@ export const adminUsuarioResolvers = {
 
       if (!isValid) {
         throw new Error("Email ou senha inválidos.");
+      }
+      if (adminUsuario.operadora?.statusOperadora === false) {
+        throw new Error("Operadora desativada. Entre em contato com o administrador.");
       }
 
       const token = jwt.sign(

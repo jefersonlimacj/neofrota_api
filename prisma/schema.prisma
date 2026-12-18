@@ -133,6 +133,7 @@ model Modelo {
 }
 
 model Operadora {
+  notas                 NotaOperadora[]
   id              BigInt    @id @default(autoincrement())
   nome            String    @map("nome") @db.VarChar(255)
   slug            String?   @unique @map("slug") @db.VarChar(100)
@@ -165,6 +166,19 @@ model Operadora {
   lancamentoMotoristas  LancamentoMotorista[]
 
   @@map("operadora")
+}
+
+model NotaOperadora {
+  valor       Decimal?  @db.Decimal(12, 2)
+  id          Int       @id @default(autoincrement())
+  operadoraId BigInt    @map("operadora_id")
+  numero      String?   @db.VarChar(60)
+  emissao     DateTime  @db.Date
+  pagamento   DateTime? @db.Date
+  operadora   Operadora @relation(fields: [operadoraId], references: [id], onDelete: Restrict)
+
+  @@index([operadoraId, emissao])
+  @@map("nota_operadora")
 }
 
 model UnidadeEmpresaCliente {
@@ -578,4 +592,24 @@ enum FuncaoSolicitante {
   Finc
   Oper
   Prin
+}
+
+enum PerfilAdminNeofrota {
+  owner
+  seller
+}
+
+/// Acesso global às operadoras, independente das contas de funcionários.
+model AdminNeofrota {
+  id        Int                 @id @default(autoincrement())
+  nome      String              @db.VarChar(120)
+  email     String              @unique @db.VarChar(255)
+  senhaHash String              @map("senha_hash")
+  perfil    PerfilAdminNeofrota
+  ativo     Boolean             @default(true)
+  sessao    String?             @unique
+  expira    DateTime?
+  criadoEm  DateTime            @default(now()) @map("criado_em")
+
+  @@map("admin_neofrota")
 }

@@ -5,6 +5,16 @@ const texto = new Intl.Collator("pt-BR", { sensitivity: "base", numeric: true })
 const calendario = new Intl.DateTimeFormat("pt-BR", {
   timeZone: "America/Bahia", year: "numeric", month: "numeric", day: "numeric",
 });
+export function classificadorCnh(agora = new Date()) {
+  const partes = calendario.formatToParts(agora);
+  const valor = (tipo: string) => Number(partes.find(p => p.type === tipo)?.value);
+  const hoje = Date.UTC(valor("year"), valor("month") - 1, valor("day")) / DIA;
+  return (validade: Date | null) => {
+    if (!validade) return "semdata";
+    const dias = Math.floor(validade.getTime() / DIA) - hoje;
+    return dias < 0 ? "vencida" : dias <= 30 ? "avencer" : "valida";
+  };
+}
 const normalizarNome = (valor: string) =>
   valor.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
 const normalizarPlaca = (valor: string) => valor.toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -80,15 +90,12 @@ export async function listarMotoristasParaControle(operadoraId: bigint, filtro: 
       veiculosSemMotorista.push(veiculo);
     }
   }
-  const partes = calendario.formatToParts(new Date());
-  const valorData = (tipo: string) => Number(partes.find((parte) => parte.type === tipo)?.value);
-  const hoje = Date.UTC(valorData("year"), valorData("month") - 1, valorData("day")) / DIA;
+  const situacaoCnh = classificadorCnh();
   const registros = base.map((item) => {
-    const dias = item.vCnh === null ? null : Math.floor(item.vCnh.getTime() / DIA) - hoje;
     return {
       ...item,
       veiculosControle: veiculosPorMotorista.get(item.id) ?? [],
-      situacao: dias === null ? "semdata" : dias < 0 ? "vencida" : dias <= 30 ? "avencer" : "valida",
+      situacao: situacaoCnh(item.vCnh),
     };
   });
 

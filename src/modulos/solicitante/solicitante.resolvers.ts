@@ -45,6 +45,7 @@ export const solicitanteResolvers = {
     ) => {
       const solicitante = await prisma.solicitante.findUnique({
         where: { email },
+        include: { operadora: { select: { statusOperadora: true } } },
       });
       if (!solicitante) {
         throw new Error("Usuário não encontrado.");
@@ -54,6 +55,9 @@ export const solicitanteResolvers = {
 
       if (!isValid) {
         throw new Error("Senha Incorreta.");
+      }
+      if (solicitante.operadora?.statusOperadora === false) {
+        throw new Error("Operadora desativada. Entre em contato com o administrador.");
       }
 
       const token = jwt.sign(

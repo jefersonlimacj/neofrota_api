@@ -6,6 +6,7 @@ import { typeDefs } from "./graphql/typeDefs";
 import { resolvers } from "./graphql/resolvers";
 import { ProgramacaoDia } from "./api/programacaoFixo";
 import cron from "node-cron";
+import { enviarFoto, verificarOwner } from "./modulos/admin_neofrota/catalogo";
 
 async function startServer() {
   const app = express();
@@ -33,6 +34,11 @@ async function startServer() {
       ],
       credentials: true,
     }),
+  );
+  app.put("/graphql/catalogo/:modeloId/:cor", verificarOwner,
+    express.raw({ type: "image/png", limit: "5mb" }), enviarFoto);
+  app.use(
+    "/graphql",
     express.json(),
     expressMiddleware(server, {
       context: async ({ req }) => {

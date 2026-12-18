@@ -4,6 +4,8 @@
   "description": "",
   "main": "index.ts",
   "scripts": {
+    "admin:owner": "ts-node src/modulos/admin_neofrota/criarOwner.ts",
+    "carros:sync": "node scripts/sync-carros.mjs",
     "dev": "nodemon",
     "build": "prisma generate && tsc",
     "start": "node dist/index.js"

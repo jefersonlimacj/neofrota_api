@@ -1,4 +1,5 @@
 import { mergeResolvers } from "@graphql-tools/merge";
+import { adminNeofrotaResolvers } from "../modulos/admin_neofrota/admin_neofrota.resolvers";
 
 // 1. Importar todos os arquivos de resolvers dos seus módulos
 import { operadoraResolvers } from "../modulos/operadora/operadoras.resolvers";
@@ -22,6 +23,7 @@ import { lancamentosResolvers } from "../modulos/lancamentos/lancamento.resolver
 
 // 2. Colocar todos os resolvers em um array
 const resolversArray = [
+  adminNeofrotaResolvers,
   operadoraResolvers,
   adminUsuarioResolvers,
   motoristaResolvers,

@@ -1,4 +1,5 @@
 import { mergeTypeDefs } from "@graphql-tools/merge";
+import { adminNeofrotaTypes } from "../modulos/admin_neofrota/admin_neofrota.types";
 import gql from "graphql-tag";
 
 // 1. Importar todos os arquivos de types dos seus módulos
@@ -44,6 +45,7 @@ const baseTypeDefs = gql`
 // 3. Colocar todos os types em um array
 const typeDefsArray = [
   baseTypeDefs,
+  adminNeofrotaTypes,
   operadoraTypes,
   adminUsuarioTypes,
   motoristaTypes,

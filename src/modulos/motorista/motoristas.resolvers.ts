@@ -242,6 +242,7 @@ export const motoristaResolvers = {
     ) => {
       const motorista = await prisma.motorista.findUnique({
         where: { email },
+        include: { operadora: { select: { statusOperadora: true } } },
       });
 
       if (!motorista || motorista.tipoMotorista === "Excluido") {
@@ -253,6 +254,9 @@ export const motoristaResolvers = {
       const isValid = motorista.senha === senha;
       if (!isValid) {
         throw new Error("Email ou senha inválidos.");
+      }
+      if (motorista.operadora?.statusOperadora === false) {
+        throw new Error("Operadora desativada. Entre em contato com o administrador.");
       }
       if (motorista.statusMotorista === false) {
         throw new Error("Motorista bloqueado. Fale com sua operadora.");

@@ -38,6 +38,7 @@ export const operadoraTypes = gql`
   }
 
   type Mutation {
+    definirStatusOperadora(id: ID!, ativa: Boolean!): Operadora!
     createOperadora(data: OperadoraInput!): Operadora!
     updateOperadora(id: ID!, data: OperadoraInput!): Operadora!
     deleteOperadora(id: ID!): Operadora!
