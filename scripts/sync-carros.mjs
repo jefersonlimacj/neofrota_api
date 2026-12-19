@@ -23,8 +23,14 @@ function destino(rel) {
   return "carros/" + (modelos.get(pasta) || pasta) + "/" + cor + ".png"
 }
 
-async function sincronizar(modo) {
-  if (!["--local", "--simular", "--enviar"].includes(modo)) throw Error("Modo inválido")
+async function sincronizar(args) {
+  const modos = new Set(args.length ? args : ["--local"])
+  const comparar = modos.has("--atualizar")
+  const simular = modos.has("--simular")
+  if (args.some(arg => !["--local", "--simular", "--enviar", "--atualizar"].includes(arg)) ||
+      (modos.size > 1 && !(modos.size === 2 && comparar && simular))) {
+    throw Error("Use --local, --simular, --enviar ou --atualizar [--simular]")
+  }
   const arquivos = new Map()
   const totais = { repetidos: 0, revisar: 0, existentes: 0, faltantes: 0, enviados: 0 }
   for (const rel of await readdir(raiz, { recursive: true })) {
@@ -44,22 +50,33 @@ async function sincronizar(modo) {
     } else arquivos.set(chave, caminho)
   }
   console.log("Destinos únicos:", arquivos.size, totais)
-  if (modo === "--local") return
+  if (modos.has("--local")) return
+  if (comparar) Object.assign(totais, { identicos: 0, diferentes: 0, atualizados: 0 })
 
   const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: token } = process.env
   if (!SUPABASE_URL || !token) throw Error("Configure SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY no .env da API")
   const url = new URL(SUPABASE_URL)
   if (url.protocol !== "https:" || url.pathname !== "/") throw Error("Use a URL base HTTPS do Supabase")
-  async function post(path, body, upload = false) {
-    const res = await fetch(url.origin + "/storage/v1/object/" + path, {
+  const base = url.origin + "/storage/v1/object/"
+  const auth = { apikey: token, Authorization: "Bearer " + token }
+  async function iguais(chave, local) {
+    const res = await fetch(base + "authenticated/neofrotabkt/" + chave, {
+      headers: auth, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(60000)
+    })
+    if (res.status !== 200) throw Error("Erro ao comparar " + chave + " HTTP " + res.status)
+    return local.equals(Buffer.from(await res.arrayBuffer()))
+  }
+  async function post(path, body, substituir = false) {
+    const upload = Buffer.isBuffer(body)
+    const res = await fetch(base + path, {
       method: "POST", redirect: "error", signal: AbortSignal.timeout(60000),
-      headers: { apikey: token, Authorization: "Bearer " + token,
-        ...(upload ? { "Content-Type": "image/png", "x-upsert": "false" } : { "Content-Type": "application/json" }) },
+      headers: { ...auth,
+        ...(upload ? { "Content-Type": "image/png", "x-upsert": String(substituir) } : { "Content-Type": "application/json" }) },
       body
     })
     const data = await res.json().catch(() => null)
     if (res.ok) return data
-    if (upload && [400,409].includes(res.status) &&
+    if (upload && !substituir && [400,409].includes(res.status) &&
         (["Duplicate","ResourceAlreadyExists","KeyAlreadyExists"].includes(data?.error ?? data?.code) ||
          /already exists/i.test(data?.message || ""))) return false
     throw Error(path + " HTTP " + res.status + " " + (data?.message || res.statusText))
@@ -82,12 +99,26 @@ async function sincronizar(modo) {
     }
     if (existentes.has(chave)) {
       totais.existentes++
+      if (!comparar) continue
+      const local = await readFile(caminho)
+      if (await iguais(chave, local)) {
+        totais.identicos++
+        continue
+      }
+      totais.diferentes++
+      if (simular) {
+        console.log("Atualizaria:", chave)
+      } else {
+        await post("neofrotabkt/" + chave, local, true)
+        totais.atualizados++
+        console.log("Atualizado:", chave)
+      }
       continue
     }
-    if (modo === "--simular") {
+    if (simular) {
       console.log("Falta:", chave)
       totais.faltantes++
-    } else if (await post("neofrotabkt/" + chave, await readFile(caminho), true) === false) {
+    } else if (await post("neofrotabkt/" + chave, await readFile(caminho)) === false) {
       totais.existentes++
     } else {
       console.log("Enviado:", chave)
@@ -97,7 +128,7 @@ async function sincronizar(modo) {
   console.log(totais)
 }
 
-sincronizar(process.argv[2] || "--local").catch(err => {
+sincronizar(process.argv.slice(2)).catch(err => {
   console.error(err.message)
   process.exitCode = 1
 })

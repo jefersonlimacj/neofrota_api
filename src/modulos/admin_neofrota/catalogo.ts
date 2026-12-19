@@ -31,13 +31,55 @@ function erroCadastro(err: unknown): never {
   throw err;
 }
 
+async function listarCoresPorPasta() {
+  const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: token } = process.env;
+  if (!token || !SUPABASE_URL || !URL.canParse(SUPABASE_URL) || new URL(SUPABASE_URL).protocol !== "https:")
+    throw new GraphQLError("Configure o Supabase Storage no servidor da API.");
+
+  const url = new URL("/storage/v1/object/list-v2/neofrotabkt", SUPABASE_URL);
+  const pastas = new Map<string, Map<string, number>>();
+  const signal = AbortSignal.timeout(20000);
+  let cursor: string | undefined;
+  do {
+    const resposta = await fetch(url, {
+      method: "POST", redirect: "error", signal,
+      headers: { apikey: token, Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({ prefix: "carros/", delimiter: "", limit: 500, cursor }),
+    });
+    if (!resposta.ok) throw new GraphQLError("Não foi possível consultar as fotos do catálogo.");
+    const pagina = await resposta.json();
+    if (!Array.isArray(pagina.objects) || typeof pagina.hasNext !== "boolean" ||
+        (pagina.hasNext && (!pagina.nextCursor || pagina.nextCursor === cursor)))
+      throw new GraphQLError("Listagem incompleta das fotos do catálogo.");
+    for (const item of pagina.objects) {
+      const partes = /^carros\/([^/]+\/[^/]+)\/([a-z0-9][a-z0-9_-]*)\.png$/.exec(item.name);
+      if (!partes) continue;
+      const [, caminho, cor] = partes;
+      if (!pastas.has(caminho)) pastas.set(caminho, new Map());
+      pastas.get(caminho)!.set(cor, Date.parse(item.updated_at) || 0);
+    }
+    cursor = pagina.hasNext ? pagina.nextCursor : undefined;
+  } while (cursor);
+  return pastas;
+}
+
 export async function catalogoCarros(_: unknown, args: unknown, ctx: Contexto) {
   await exigirAdminNeofrota(ctx);
   const marcas = await prisma.marca.findMany({
     orderBy: { nome: "asc" }, include: { modelo: { orderBy: { nome: "asc" } } },
   });
+  const fotos = await listarCoresPorPasta();
   return { cores, marcas: marcas.map(({ id, nome, modelo }) => ({
-    id, nome, modelos: modelo.map(m => ({ id: m.id, nome: m.nome, pasta: pasta(nome, m.nome) })),
+    id, nome, modelos: modelo.map(m => {
+      const caminho = pasta(nome, m.nome);
+      const disponiveis = fotos.get(caminho ?? "") ?? new Map<string, number>();
+      const coresExistentes = [
+        ...cores.filter(c => disponiveis.has(c)),
+        ...Array.from(disponiveis.keys()).filter(c => !cores.includes(c)),
+      ];
+      const fotosPorCor = coresExistentes.map(cor => ({ cor, versao: disponiveis.get(cor) }));
+      return { id: m.id, nome: m.nome, pasta: caminho, coresExistentes, fotosPorCor };
+    }),
   })) };
 }
 
@@ -113,16 +155,27 @@ export const enviarFoto: RequestHandler = async (req, res) => {
     res.status(503).json({ erro: "Configure o Supabase Storage no servidor da API." });
     return;
   }
-  const url = new URL("/storage/v1/object/neofrotabkt/carros/" + destino + "/" + cor + ".png", SUPABASE_URL);
+  const objeto = "neofrotabkt/carros/" + destino + "/" + cor + ".png";
+  const url = new URL("/storage/v1/object/" + objeto, SUPABASE_URL);
+  const auth = { apikey: token, Authorization: "Bearer " + token };
   try {
     const resposta = await fetch(url, {
       method: "POST", redirect: "error", signal: AbortSignal.timeout(60000),
-      headers: { apikey: token, Authorization: "Bearer " + token, "Content-Type": "image/png",
-        "x-upsert": "true", "Cache-Control": "max-age=60" },
+      headers: { ...auth, "Content-Type": "image/png", "x-upsert": "true", "Cache-Control": "no-cache" },
       body: req.body,
     });
     if (!resposta.ok) throw Error();
-    res.json({ versao: Date.now() });
+    const versao = Date.now();
+    const leitura = new URL("/storage/v1/object/authenticated/" + objeto, SUPABASE_URL);
+    leitura.searchParams.set("v", String(versao));
+    const gravada = await fetch(leitura, {
+      headers: auth, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(20000),
+    });
+    if (!gravada.ok || !Buffer.from(await gravada.arrayBuffer()).equals(req.body)) {
+      res.status(502).json({ erro: "O Storage recebeu o envio, mas não confirmou a nova imagem. Confira a foto antes de reenviar." });
+      return;
+    }
+    res.json({ versao });
   } catch {
     res.status(502).json({ erro: "Não foi possível confirmar o envio ao Storage. Confira a foto antes de tentar novamente." });
   }

@@ -91,6 +91,13 @@ export const adminNeofrotaTypes = gql`
     id: ID!
     nome: String!
     pasta: String
+    coresExistentes: [String!]!
+    fotosPorCor: [FotoCatalogo!]!
+  }
+
+  type FotoCatalogo {
+    cor: String!
+    versao: Float!
   }
 
   type CatalogoCarros {
