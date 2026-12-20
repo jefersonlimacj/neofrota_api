@@ -1,5 +1,7 @@
 import { historicoVoucher, identificarAutor, prepararEdicao, registrarOrigem, type ContextoVoucher } from "./historicoVoucher";
 import { editarVouchersEmMassa } from "./editarVouchersEmMassa";
+import { concluirLegado } from "./conclusaoLegada";
+import { lerMotoristaLegado } from "../motorista/motoristas.resolvers";
 import { VoucherPassageiro } from "@prisma/client";
 import { prisma } from "../../prisma";
 import { validarMotoristasDisponiveis } from "../motorista/motoristaOperacional";
@@ -496,7 +498,9 @@ export const voucherResolvers = {
       // Clientes antigos ainda enviam os dados de criação. A edição só registra o autor no histórico.
       const { id, passageiros, adminUsuarioId: _criador, dataHoraCriacao: _criacao, ...updateData } = input;
       const voucherId = Number(id);
+      const legado = lerMotoristaLegado(req);
       return prisma.$transaction(async tx => {
+        if (legado !== undefined) return concluirLegado(tx, req, input, legado);
         await prepararEdicao(tx, req, voucherId);
         // 1. Sincroniza passageiros PRIMEIRO (se foi enviado no payload)
         if (passageiros !== undefined) {

@@ -41,8 +41,8 @@ export async function identificarAutor(tx: Prisma.TransactionClient, req: Reques
   throw new Error(entrar);
 }
 
-export async function registrarOrigem(tx: Prisma.TransactionClient, origem: string, req?: Request, autor?: Autor) {
-  const tela = req?.headers["x-neofrota-tela"];
+export async function registrarOrigem(tx: Prisma.TransactionClient, origem: string, req?: Request, autor?: Autor,
+  tela = req?.headers["x-neofrota-tela"]) {
   const contexto = JSON.stringify({
     origem, perfil: autor?.perfil ?? (req ? "Desconhecido" : "Sistema"),
     autorId: autor?.id.toString(), autorNome: autor?.nome,

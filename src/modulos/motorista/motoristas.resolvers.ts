@@ -4,10 +4,16 @@ import { obterAdminId } from "../admin_usuario/admin_usuarios.resolvers";
 import { listarMotoristasParaControle, type FiltroControleMotoristas } from "./controleMotoristas";
 
 import jwt from "jsonwebtoken";
+import type { Request } from "express";
+import { emitirSessaoConclusao, motoristaDaConclusao } from "./sessaoConclusao";
 
 const JWT_SECRET = "MINHA_CHAVE_SECRETA_SUPER_SECRETA";
 
 type ContextoMotorista = { req: { headers: { authorization?: string } } };
+
+export function lerMotoristaLegado(req: Request) {
+  return motoristaDaConclusao(req, JWT_SECRET);
+}
 
 async function operadoraDaSessao({ req }: ContextoMotorista) {
   const id = obterAdminId(req.headers.authorization, "Entre novamente para gerenciar motoristas.");
@@ -239,6 +245,7 @@ export const motoristaResolvers = {
     loginMotorista: async (
       _: any,
       { email, senha }: { email: string; senha: string },
+      contexto?: { req: Request },
     ) => {
       const motorista = await prisma.motorista.findUnique({
         where: { email },
@@ -271,9 +278,8 @@ export const motoristaResolvers = {
         JWT_SECRET,
       );
 
-      return {
-        token,
-      };
+      if (contexto?.req.res) emitirSessaoConclusao(contexto.req.res, motorista.id, JWT_SECRET);
+      return { token };
     },
   },
 };
