@@ -31,14 +31,18 @@ function erroCadastro(err: unknown): never {
   throw err;
 }
 
+class FalhaListagem extends Error {}
+
 async function listarCoresPorPasta() {
   const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: token } = process.env;
-  if (!token || !SUPABASE_URL || !URL.canParse(SUPABASE_URL) || new URL(SUPABASE_URL).protocol !== "https:")
-    throw new GraphQLError("Configure o Supabase Storage no servidor da API.");
+  if (!SUPABASE_URL || !URL.canParse(SUPABASE_URL) || new URL(SUPABASE_URL).protocol !== "https:")
+    throw new FalhaListagem("Configure SUPABASE_URL com a URL HTTPS do Supabase na API.");
+  if (!token?.trim())
+    throw new FalhaListagem("Falta configurar SUPABASE_SERVICE_ROLE_KEY na API.");
 
   const url = new URL("/storage/v1/object/list-v2/neofrotabkt", SUPABASE_URL);
   const pastas = new Map<string, Map<string, number>>();
-  const signal = AbortSignal.timeout(20000);
+  const signal = AbortSignal.timeout(12000);
   let cursor: string | undefined;
   do {
     const resposta = await fetch(url, {
@@ -46,11 +50,16 @@ async function listarCoresPorPasta() {
       headers: { apikey: token, Authorization: "Bearer " + token, "Content-Type": "application/json" },
       body: JSON.stringify({ prefix: "carros/", delimiter: "", limit: 500, cursor }),
     });
-    if (!resposta.ok) throw new GraphQLError("Não foi possível consultar as fotos do catálogo.");
+    if (!resposta.ok) {
+      const detalhe = [401, 403].includes(resposta.status)
+        ? "Verifique a chave e as permissões do Storage na API."
+        : "Verifique a URL e o acesso ao Storage pela API.";
+      throw new FalhaListagem(`Listagem de fotos recusada (HTTP ${resposta.status}). ${detalhe}`);
+    }
     const pagina = await resposta.json();
     if (!Array.isArray(pagina.objects) || typeof pagina.hasNext !== "boolean" ||
         (pagina.hasNext && (!pagina.nextCursor || pagina.nextCursor === cursor)))
-      throw new GraphQLError("Listagem incompleta das fotos do catálogo.");
+      throw new FalhaListagem("O Storage retornou uma listagem incompleta das fotos.");
     for (const item of pagina.objects) {
       const partes = /^carros\/([^/]+\/[^/]+)\/([a-z0-9][a-z0-9_-]*)\.png$/.exec(item.name);
       if (!partes) continue;
@@ -68,11 +77,20 @@ export async function catalogoCarros(_: unknown, args: unknown, ctx: Contexto) {
   const marcas = await prisma.marca.findMany({
     orderBy: { nome: "asc" }, include: { modelo: { orderBy: { nome: "asc" } } },
   });
-  const fotos = await listarCoresPorPasta();
-  return { cores, marcas: marcas.map(({ id, nome, modelo }) => ({
+  let avisoFotos: string | null = null;
+  const fotos = await listarCoresPorPasta().catch((err: unknown) => {
+    const codigo = (err as { cause?: { code?: string } })?.cause?.code;
+    avisoFotos = err instanceof FalhaListagem ? err.message :
+      err instanceof Error && err.name === "TimeoutError"
+        ? "A consulta ao Storage excedeu o tempo limite."
+        : "A API não conseguiu consultar o Storage. Verifique a conexão com o CDN.";
+    console.warn("[catalogoCarros]", avisoFotos, codigo ?? "");
+    return null;
+  });
+  return { cores, avisoFotos, marcas: marcas.map(({ id, nome, modelo }) => ({
     id, nome, modelos: modelo.map(m => {
       const caminho = pasta(nome, m.nome);
-      const disponiveis = fotos.get(caminho ?? "") ?? new Map<string, number>();
+      const disponiveis = fotos?.get(caminho ?? "") ?? new Map<string, number>();
       const coresExistentes = [
         ...cores.filter(c => disponiveis.has(c)),
         ...Array.from(disponiveis.keys()).filter(c => !cores.includes(c)),

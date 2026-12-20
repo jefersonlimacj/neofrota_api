@@ -101,6 +101,7 @@ export const adminNeofrotaTypes = gql`
   }
 
   type CatalogoCarros {
+    avisoFotos: String
     marcas: [MarcaCatalogo!]!
     cores: [String!]!
   }
