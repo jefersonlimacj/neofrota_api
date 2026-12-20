@@ -1,6 +1,10 @@
 import { prisma } from "../../prisma";
 
 export const modeloVoucherTurnoResolvers = {
+  ModeloVoucherTurno: {
+    empresaClienteId: (parent: { empresaClienteId: bigint }) => String(parent.empresaClienteId),
+    unidadeClienteId: (parent: { unidadeClienteId: bigint }) => String(parent.unidadeClienteId),
+  },
   ModeloVoucherTurnoPassageiro: {
     passageiroId: (parent: { passageiroId: bigint }) => String(parent.passageiroId),
   },

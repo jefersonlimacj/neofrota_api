@@ -50,6 +50,7 @@ export const carroTypes = gql`
   }
 
   type Mutation {
+    trocarCarroFuncionario(funcionarioId: ID!, carroId: Int!, carroAtualId: Int, outroFuncionarioId: ID): Boolean!
     createCarro(data: CarroInput!): Carro
     updateCarro(id: ID!, data: CarroInput!): Carro
     deleteCarro(id: ID!): Boolean

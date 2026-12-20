@@ -6,16 +6,21 @@ import jwt from "jsonwebtoken";
 
 const JWT_SECRET = "MINHA_CHAVE_SECRETA_SUPER_SECRETA";
 
-export function obterAdminId(authorization?: string, mensagem = "Entre novamente para importar o CSV.") {
+export function lerSessao(authorization?: string) {
   try {
     const token = authorization?.match(/^Bearer (\S+)$/i)?.[1];
     const sessao = token && jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] });
-    if (sessao && typeof sessao !== "string" && /^[1-9]\d{0,18}$/.test(sessao.adminUsuarioId)) {
-      const id = BigInt(sessao.adminUsuarioId);
-      if (id <= 9223372036854775807n) return id;
-    }
+    if (sessao && typeof sessao !== "string") return sessao;
   } catch {
     // Token inválido ou expirado.
+  }
+}
+
+export function obterAdminId(authorization?: string, mensagem = "Entre novamente para importar o CSV.") {
+  const sessao = lerSessao(authorization);
+  if (sessao && /^[1-9]\d{0,18}$/.test(sessao.adminUsuarioId)) {
+    const id = BigInt(sessao.adminUsuarioId);
+    if (id <= 9223372036854775807n) return id;
   }
   throw new Error(mensagem);
 }

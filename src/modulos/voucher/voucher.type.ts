@@ -195,14 +195,22 @@ export const voucherTypes = gql`
 
   input EditarVouchersEmMassaInput {
     ids: [ID!]!
-    natureza: String
-    status: String
-    tipoCorrida: String
+    natureza: NaturezaVoucher
+    status: StatusVoucher
+    tipoCorrida: TipoCorrida
     motoristaId: ID
-    dataHoraProgramado: DateTime
-    dataHoraConclusao: DateTime
-    dataHoraCriacao: DateTime
-    adminUsuario: ID
+    carroId: ID
+    empresaClienteId: ID
+    unidadeClienteId: ID
+    solicitanteId: ID
+    modeloId: ID
+    rotaId: ID
+    origem: String
+    destino: String
+    origemSaida: String
+    destinoSaida: String
+    dataProgramada: String
+    horaProgramada: String
     valorViagem: Float
     valorDeslocamento: Float
     valorHoraParada: Float
@@ -215,7 +223,29 @@ export const voucherTypes = gql`
     observacao: String
   }
 
+  type CampoHistoricoVoucher {
+    campo: String!
+    antes: String
+    depois: String
+  }
+
+  type EventoVoucher {
+    id: ID!
+    instante: String!
+    transacao: String!
+    acao: String!
+    passageiroId: ID
+    perfil: String!
+    autorId: ID
+    autorNome: String
+    origem: String!
+    tela: String
+    ip: String
+    alteracoes: [CampoHistoricoVoucher!]!
+  }
+
   extend type Query {
+    historicoVoucher(voucherId: Int!, antes: ID): [EventoVoucher!]!
     voucher(id: ID!): Voucher
     vouchers(
       operadiraId: ID

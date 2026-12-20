@@ -1,9 +1,12 @@
+import { historicoVoucher, identificarAutor, prepararEdicao, registrarOrigem, type ContextoVoucher } from "./historicoVoucher";
+import { editarVouchersEmMassa } from "./editarVouchersEmMassa";
 import { VoucherPassageiro } from "@prisma/client";
 import { prisma } from "../../prisma";
 import { validarMotoristasDisponiveis } from "../motorista/motoristaOperacional";
 
 export const voucherResolvers = {
   Query: {
+    historicoVoucher,
     voucher: async (_: any, { id }: any) => {
       const v = await prisma.voucher.findUnique({
         where: { id: parseInt(id) },
@@ -376,59 +379,64 @@ export const voucherResolvers = {
   },
 
   Mutation: {
-    criarVoucher: async (_: any, { input }: any) => {
+    criarVoucher: async (_: any, { input }: any, { req }: ContextoVoucher) => {
       const { passageiros, ...voucherData } = input;
       const motoristaId = BigInt(voucherData.motoristaId);
       await validarMotoristasDisponiveis([motoristaId]);
 
       try {
-        return await prisma.voucher.create({
-          data: {
-            ...voucherData,
-            empresaClienteId: BigInt(voucherData.empresaClienteId),
-            unidadeClienteId: BigInt(voucherData.unidadeClienteId),
-            motoristaId,
-            solicitanteId: BigInt(voucherData.solicitanteId),
-            adminUsuarioId: BigInt(voucherData.adminUsuarioId),
-            operadoraId: BigInt(voucherData.operadoraId),
-            carroId: parseInt(voucherData.carroId),
-            modeloFixoId: voucherData.modeloFixoId
-              ? parseInt(voucherData.modeloFixoId)
-              : undefined,
-            modeloTurnoId: voucherData.modeloTurnoId
-              ? parseInt(voucherData.modeloTurnoId)
-              : undefined,
-            rotaId: voucherData.rotaId
-              ? parseInt(voucherData.rotaId)
-              : undefined,
-            passageiros: {
-              create: passageiros.map((p: any) => ({
-                passageiroId: BigInt(p.passageiroId),
-                horarioEmbarqueReal: p.horarioEmbarqueReal,
-                rateio: p.rateio ? parseFloat(p.rateio) : undefined,
-                statusPresenca: p.statusPresenca || "Agendado",
-              })),
+        return await prisma.$transaction(async tx => {
+          const autor = req.headers.authorization ? await identificarAutor(tx, req) : undefined;
+          if (autor && autor.operadoraId !== BigInt(voucherData.operadoraId)) throw new Error("Operadora inválida.");
+          await registrarOrigem(tx, "Criação individual", req, autor);
+          return await tx.voucher.create({
+            data: {
+              ...voucherData,
+              empresaClienteId: BigInt(voucherData.empresaClienteId),
+              unidadeClienteId: BigInt(voucherData.unidadeClienteId),
+              motoristaId,
+              solicitanteId: BigInt(voucherData.solicitanteId),
+              adminUsuarioId: BigInt(voucherData.adminUsuarioId),
+              operadoraId: BigInt(voucherData.operadoraId),
+              carroId: parseInt(voucherData.carroId),
+              modeloFixoId: voucherData.modeloFixoId
+                ? parseInt(voucherData.modeloFixoId)
+                : undefined,
+              modeloTurnoId: voucherData.modeloTurnoId
+                ? parseInt(voucherData.modeloTurnoId)
+                : undefined,
+              rotaId: voucherData.rotaId
+                ? parseInt(voucherData.rotaId)
+                : undefined,
+              passageiros: {
+                create: passageiros.map((p: any) => ({
+                  passageiroId: BigInt(p.passageiroId),
+                  horarioEmbarqueReal: p.horarioEmbarqueReal,
+                  rateio: p.rateio ? parseFloat(p.rateio) : undefined,
+                  statusPresenca: p.statusPresenca || "Agendado",
+                })),
+              },
             },
-          },
-          include: {
-            empresaCliente: true,
-            unidadeCliente: true,
-            motorista: true,
-            carro: true,
-            adminUsuario: true,
-            solicitante: true,
-            operadora: true,
-            modeloFixo: true,
-            modeloTurno: true,
-            rota: true,
-            passageiros: true,
-          },
+            include: {
+              empresaCliente: true,
+              unidadeCliente: true,
+              motorista: true,
+              carro: true,
+              adminUsuario: true,
+              solicitante: true,
+              operadora: true,
+              modeloFixo: true,
+              modeloTurno: true,
+              rota: true,
+              passageiros: true,
+            },
+          });
         });
       } catch (error) {
         console.error(error);
       }
     },
-    gerarVouchersEmMassa: async (_: any, { inputs }: any) => {
+    gerarVouchersEmMassa: async (_: any, { inputs }: any, { req }: ContextoVoucher) => {
       // 1. Preparamos os dados dos vouchers para o createMany
       // Nota: createMany exige que os campos IDs sejam passados como escalares (BigInt/Int)
       const vouchersData = inputs.map((v: any) => ({
@@ -455,6 +463,10 @@ export const voucherResolvers = {
 
       return await prisma.$transaction(
         async (tx) => {
+          const autor = req.headers.authorization ? await identificarAutor(tx, req) : undefined;
+          if (autor && vouchersData.some((v: { operadoraId: bigint }) => v.operadoraId !== autor.operadoraId))
+            throw new Error("Operadora inválida.");
+          await registrarOrigem(tx, "Criação em massa", req, autor);
           await validarMotoristasDisponiveis(vouchersData.map((voucher: { motoristaId: bigint }) => voucher.motoristaId), tx);
           const vouchersCriados = [];
           for (const data of vouchersData) {
@@ -480,11 +492,12 @@ export const voucherResolvers = {
       );
     },
 
-    editarVoucher: async (_: any, { input }: any) => {
-      const { id, passageiros, ...updateData } = input;
-      const voucherId = parseInt(id);
-
-      try {
+    editarVoucher: async (_: any, { input }: any, { req }: ContextoVoucher) => {
+      // Clientes antigos ainda enviam os dados de criação. A edição só registra o autor no histórico.
+      const { id, passageiros, adminUsuarioId: _criador, dataHoraCriacao: _criacao, ...updateData } = input;
+      const voucherId = Number(id);
+      return prisma.$transaction(async tx => {
+        await prepararEdicao(tx, req, voucherId);
         // 1. Sincroniza passageiros PRIMEIRO (se foi enviado no payload)
         if (passageiros !== undefined) {
           // Filtra os IDs dos vínculos que continuam no voucher
@@ -493,7 +506,7 @@ export const voucherResolvers = {
             .map((p: any) => parseInt(p.id));
 
           // Deleta todos os vínculos antigos deste voucher que NÃO estão na nova lista
-          await prisma.voucherPassageiro.deleteMany({
+          await tx.voucherPassageiro.deleteMany({
             where: {
               voucherId: voucherId,
               id: { notIn: idsExistentesParaManter },
@@ -504,8 +517,8 @@ export const voucherResolvers = {
           for (const p of passageiros) {
             if (p.id) {
               // Já existia: Atualiza os dados
-              await prisma.voucherPassageiro.update({
-                where: { id: parseInt(p.id) },
+              await tx.voucherPassageiro.update({
+                where: { id: parseInt(p.id), voucherId },
                 data: {
                   horarioEmbarqueReal: p.horarioEmbarqueReal,
                   rateio: p.rateio ? parseFloat(p.rateio) : undefined,
@@ -514,7 +527,7 @@ export const voucherResolvers = {
               });
             } else {
               // Novo: Cria o vínculo no banco
-              await prisma.voucherPassageiro.create({
+              await tx.voucherPassageiro.create({
                 data: {
                   voucherId: voucherId,
                   passageiroId: parseInt(p.passageiroId),
@@ -528,7 +541,7 @@ export const voucherResolvers = {
         }
 
         // 2. Atualiza o Voucher principal
-        await prisma.voucher.update({
+        await tx.voucher.update({
           where: { id: voucherId },
           data: {
             ...updateData,
@@ -544,16 +557,11 @@ export const voucherResolvers = {
             solicitanteId: updateData.solicitanteId
               ? BigInt(updateData.solicitanteId)
               : undefined,
-            adminUsuarioId: updateData.adminUsuarioId
-              ? BigInt(updateData.adminUsuarioId)
-              : undefined,
             validadorId:
               updateData.validadorId != null
                 ? BigInt(updateData.validadorId)
                 : undefined,
-            operadoraId: updateData.operadoraId
-              ? BigInt(updateData.operadoraId)
-              : undefined,
+            operadoraId: undefined,
             carroId: updateData.carroId
               ? parseInt(updateData.carroId)
               : undefined,
@@ -568,7 +576,7 @@ export const voucherResolvers = {
         });
 
         // 3. Retorna o Voucher atualizado com includes
-        return await prisma.voucher.findUnique({
+        return await tx.voucher.findUnique({
           where: { id: voucherId },
           include: {
             empresaCliente: true,
@@ -584,68 +592,19 @@ export const voucherResolvers = {
             passageiros: true,
           },
         });
-      } catch (error) {
-        console.error("Erro ao editarVoucher:", error);
-        throw new Error("Não foi possível editar o voucher.");
-        // É importante lançar o erro para que o frontend (Apollo) receba o status de falha
-      }
+      }, { isolationLevel: "RepeatableRead", timeout: 30000 });
     },
 
-    editarVouchersEmMassa: async (_: any, { input }: any) => {
-      // console.log("DADOS RECEBIDOS NO BACKEND:", input);
-      // Separamos os 'ids' do resto dos dados que serão atualizados
-      const { ids, ...updateData } = input;
+    editarVouchersEmMassa,
 
-      // Validação de segurança para não rodar um update sem WHERE
-      if (!ids || !Array.isArray(ids) || ids.length === 0) {
-        throw new Error("Nenhum voucher selecionado para atualização.");
-      }
-
-      try {
-        // Converte o array de IDs para inteiros
-        const idsParseados = ids.map((id: string | number) =>
-          parseInt(id as string),
-        );
-
-        // Executa o Update em Massa
-        const payload = await prisma.voucher.updateMany({
-          where: {
-            id: { in: idsParseados },
-          },
-          data: {
-            ...updateData,
-            motoristaId: updateData.motoristaId
-              ? BigInt(updateData.motoristaId)
-              : undefined,
-            adminUsuarioId: updateData.adminUsuarioId
-              ? BigInt(updateData.adminUsuarioId)
-              : undefined,
-          },
-        });
-        return payload;
-      } catch (error) {
-        console.error("Erro na edição de vouchers em massa:", error);
-        throw new Error(
-          "Falha na operação. Nenhum voucher foi alterado. Por favor, tente novamente.",
-        );
-      }
-    },
-
-    deletarVoucher: async (_: any, { id }: any) => {
-      try {
-        // Deleta os VoucherPassageiro associados primeiro
-        await prisma.voucherPassageiro.deleteMany({
-          where: { voucherId: parseInt(id) },
-        });
-
-        await prisma.voucher.delete({
-          where: { id: parseInt(id) },
-        });
-
+    deletarVoucher: async (_: any, { id }: any, { req }: ContextoVoucher) => {
+      const voucherId = Number(id);
+      return prisma.$transaction(async tx => {
+        await prepararEdicao(tx, req, voucherId, true);
+        await tx.voucherPassageiro.deleteMany({ where: { voucherId } });
+        await tx.voucher.delete({ where: { id: voucherId } });
         return true;
-      } catch (error) {
-        console.error(error);
-      }
+      }, { isolationLevel: "RepeatableRead" });
     },
   },
 };

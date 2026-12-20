@@ -24,6 +24,8 @@ async function startServer() {
       origin: [
         "http://localhost:5173",
         "http://localhost:5174",
+        "http://localhost:8081",
+        "http://127.0.0.1:8081",
         "http://187.77.253.131:5173",
         "https://app.neofrota.com",
         "https://neofrota.com",

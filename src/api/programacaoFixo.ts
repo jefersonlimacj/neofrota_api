@@ -1,3 +1,4 @@
+import { registrarOrigem } from "../modulos/voucher/historicoVoucher";
 import { TipoCorrida } from "@prisma/client";
 import { prisma } from "../prisma";
 
@@ -58,41 +59,44 @@ export async function ProgramacaoDia() {
         const offsetMinutos = dataProgramada.getTimezoneOffset();
         dataProgramada.setMinutes(dataProgramada.getMinutes() - offsetMinutos);
         // Usa o prisma.voucher.create diretamente aqui
-        await prisma.voucher.create({
-          data: {
-            adminUsuarioId: modelo.adminUsuarioId,
-            carroId: config.carroId,
-            dataHoraProgramado: dataProgramada.toISOString(),
-            destino: config.destino,
-            empresaClienteId: modelo.empresaClienteId,
-            modeloFixoId: modelo.id,
-            motoristaId: config.motoristaId,
-            natureza: "Fixo",
-            operadoraId: modelo.operadoraId,
-            origem: config.origem,
-            tipoCorrida: config.tipo as TipoCorrida,
-            unidadeClienteId: modelo.unidadeClienteId,
-            valorDeslocamento: modelo.valorDeslocamento,
-            valorDeslocamentoRepasse: modelo.valorDeslocamentoRepasse,
-            valorHoraParada: modelo.valorHoraParada,
-            valorHoraParadaRepasse: modelo.valorHoraParadaRepasse,
-            valorPedagio: modelo.pedagio?.valor ?? null,
-            valorViagem: modelo.valorViagem,
-            valorViagemRepasse: modelo.valorViagemRepasse,
+        await prisma.$transaction(async tx => {
+          await registrarOrigem(tx, "Programação de fixos");
+          return tx.voucher.create({
+            data: {
+              adminUsuarioId: modelo.adminUsuarioId,
+              carroId: config.carroId,
+              dataHoraProgramado: dataProgramada.toISOString(),
+              destino: config.destino,
+              empresaClienteId: modelo.empresaClienteId,
+              modeloFixoId: modelo.id,
+              motoristaId: config.motoristaId,
+              natureza: "Fixo",
+              operadoraId: modelo.operadoraId,
+              origem: config.origem,
+              tipoCorrida: config.tipo as TipoCorrida,
+              unidadeClienteId: modelo.unidadeClienteId,
+              valorDeslocamento: modelo.valorDeslocamento,
+              valorDeslocamentoRepasse: modelo.valorDeslocamentoRepasse,
+              valorHoraParada: modelo.valorHoraParada,
+              valorHoraParadaRepasse: modelo.valorHoraParadaRepasse,
+              valorPedagio: modelo.pedagio?.valor ?? null,
+              valorViagem: modelo.valorViagem,
+              valorViagemRepasse: modelo.valorViagemRepasse,
 
-            // ATENÇÃO: Seu resolver exigia um "solicitanteId".
-            // Como não tem no seu objeto original, estou usando adminUsuarioId como fallback.
-            // Altere se houver uma regra de negócio diferente!
-            solicitanteId: modelo.adminUsuarioId,
+              // ATENÇÃO: Seu resolver exigia um "solicitanteId".
+              // Como não tem no seu objeto original, estou usando adminUsuarioId como fallback.
+              // Altere se houver uma regra de negócio diferente!
+              solicitanteId: modelo.adminUsuarioId,
 
-            // Estrutura correta do Prisma para criar relacionamentos simultaneamente
-            passageiros: {
-              create: modelo.passageirosFixos.map((passageiro) => ({
-                passageiroId: passageiro.passageiroId,
-                statusPresenca: "Agendado", // Definindo status inicial padrão
-              })),
+              // Estrutura correta do Prisma para criar relacionamentos simultaneamente
+              passageiros: {
+                create: modelo.passageirosFixos.map((passageiro) => ({
+                  passageiroId: passageiro.passageiroId,
+                  statusPresenca: "Agendado", // Definindo status inicial padrão
+                })),
+              },
             },
-          },
+          });
         });
       } catch (error) {
         // Envolver em try/catch é crucial num loop. Se UM voucher der erro (ex: falta de dado),

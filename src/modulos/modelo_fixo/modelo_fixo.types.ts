@@ -17,8 +17,8 @@ export const modeloVoucherFixoTypes = gql`
     operadoraId: ID!
     adminUsuarioId: ID!
 
-    valorViagem: Float!
-    valorViagemRepasse: Float!
+    valorViagem: Float
+    valorViagemRepasse: Float
     valorHoraParada: Float
     valorHoraParadaRepasse: Float
     valorDeslocamento: Float

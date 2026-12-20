@@ -1,5 +1,6 @@
 import {Carro, Modelo } from "@prisma/client";
 import { prisma } from "../../prisma";
+import { trocarCarroFuncionario } from "./trocarCarroFuncionario";
 
 export const carroResolvers = {
   Query: {
@@ -45,6 +46,7 @@ export const carroResolvers = {
   },
 
   Mutation: {
+    trocarCarroFuncionario,
     async createCarro(_: any, { data }: { data: any }) {
       return prisma.carro.create({ data });
     },

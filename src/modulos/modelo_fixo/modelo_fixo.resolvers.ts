@@ -78,6 +78,8 @@ export const modeloVoucherFixoResolvers = {
   },
   ModeloVoucherFixo: {
     id: (parent: any) => String(parent.id),
+    empresaClienteId: (parent: { empresaClienteId: bigint }) => String(parent.empresaClienteId),
+    unidadeClienteId: (parent: { unidadeClienteId: bigint }) => String(parent.unidadeClienteId),
     empresaCliente: (parent: any) => {
       return prisma.empresaCliente.findUnique({
         where: { id: parent.empresaClienteId },

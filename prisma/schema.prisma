@@ -463,6 +463,27 @@ model VoucherPassageiro {
   @@map("voucher_passageiro")
 }
 
+// Sem FK para manter o histórico mesmo após a exclusão do voucher ou da conta.
+model HistoricoVoucher {
+  id           BigInt   @id @default(autoincrement())
+  operadoraId  BigInt   @map("operadora_id")
+  voucherId    Int      @map("voucher_id")
+  instante     DateTime @default(now()) @db.Timestamptz(3)
+  transacao    String
+  acao         String
+  passageiroId BigInt?  @map("passageiro_id")
+  perfil       String
+  autorId      BigInt?  @map("autor_id")
+  autorNome    String?  @map("autor_nome")
+  origem       String
+  tela         String?
+  ip           String?
+  alteracoes   Json
+
+  @@index([operadoraId, voucherId, id])
+  @@map("historico_voucher")
+}
+
 model Voucher {
   id                       Int             @id @default(autoincrement())
   origem                   String          @map("origem")
