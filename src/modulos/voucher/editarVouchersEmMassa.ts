@@ -1,7 +1,7 @@
 import type { Prisma, Voucher } from "@prisma/client";
 import { prisma } from "../../prisma";
 import { obterAdminId } from "../admin_usuario/admin_usuarios.resolvers";
-import { registrarOrigem, type ContextoVoucher } from "./historicoVoucher";
+import { registrarEdicao, type ContextoVoucher } from "./historicoVoucher";
 import { validarMotoristasDisponiveis } from "../motorista/motoristaOperacional";
 
 const valores = [
@@ -87,7 +87,7 @@ export async function editarVouchersEmMassa(
     if (!admin?.operadoraId || admin.statusAdminOperadora === false || admin.operadora?.statusOperadora === false)
       throw new Error("Usuário ou operadora indisponível.");
     const operadoraId = admin.operadoraId;
-    await registrarOrigem(tx, "Edição em massa", req, { id: adminId, operadoraId, perfil: "Operador", nome: admin.nome });
+    await registrarEdicao(tx, "Edição em massa", req, { id: adminId, operadoraId, perfil: "Operador", nome: admin.nome });
     const vouchers = await tx.voucher.findMany({
       where: { operadoraId, id: { in: ids } },
       select: { id: true, natureza: true, tipoCorrida: true, dataHoraProgramado: true,

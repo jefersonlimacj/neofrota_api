@@ -16,6 +16,8 @@ test("Conclusão pelo AppMotorista registra o motorista no voucher e na presenç
   `);
   await banco.exec(fs.readFileSync(path.join(__dirname,
     "../prisma/migrations/20261220210000_historico_voucher/migration.sql"), "utf8"));
+  await banco.exec(fs.readFileSync(path.join(__dirname,
+    "../prisma/migrations/20261220233000_historico_edicao_opcional/migration.sql"), "utf8"));
 
   require.cache[require.resolve("../src/prisma")] = { exports: { prisma: {} } };
   require.cache[require.resolve("../src/modulos/admin_usuario/admin_usuarios.resolvers")] = {
@@ -52,4 +54,36 @@ test("Conclusão pelo AppMotorista registra o motorista no voucher e na presenç
   }
   assert.equal(rows[0].alteracoes.status_presenca.depois, "Presente");
   assert.equal(rows[1].alteracoes.status.depois, "Concluido");
+
+  const { registrarEdicao } = require("../src/modulos/voucher/historicoVoucher");
+  const alterar = status => banco.transaction(async db => {
+    const tx = { $queryRaw: (sql, contexto) => db.query(sql.join("$1"), [contexto]) };
+    await registrarEdicao(tx, "Edição individual", req,
+      { perfil: "Motorista", id: 42n, nome: "Ana", operadoraId: 5n });
+    await db.query("UPDATE voucher_passageiro SET status_presenca=$1 WHERE id=1", [status]);
+    await db.query("UPDATE voucher SET status=$1 WHERE id=21", [status]);
+  });
+  const total = async () => (await banco.query("SELECT count(*)::int AS n FROM historico_voucher")).rows[0].n;
+  const anterior = process.env.HISTORICO_EDICAO_VOUCHER;
+  try {
+    process.env.HISTORICO_EDICAO_VOUCHER = "false";
+    await alterar("SemHistorico");
+    assert.equal(await total(), 2);
+    await banco.exec("UPDATE voucher SET status='Aberto' WHERE id=21");
+    assert.equal(await total(), 3);
+    process.env.HISTORICO_EDICAO_VOUCHER = "tolerante";
+    await banco.exec("ALTER TABLE historico_voucher ADD CONSTRAINT falha CHECK(false) NOT VALID");
+    await alterar("FalhaAuditoria");
+    assert.equal(await total(), 3);
+    assert.equal((await banco.query("SELECT status FROM voucher WHERE id=21")).rows[0].status, "FalhaAuditoria");
+    assert.equal((await banco.query("SELECT status_presenca FROM voucher_passageiro WHERE id=1")).rows[0].status_presenca, "FalhaAuditoria");
+    await assert.rejects(banco.exec("INSERT INTO voucher VALUES (22, 5, 'Aberto')"));
+    await banco.exec("ALTER TABLE historico_voucher DROP CONSTRAINT falha");
+    process.env.HISTORICO_EDICAO_VOUCHER = "true";
+    await alterar("Retomado");
+    assert.equal(await total(), 5);
+  } finally {
+    if (anterior === undefined) delete process.env.HISTORICO_EDICAO_VOUCHER;
+    else process.env.HISTORICO_EDICAO_VOUCHER = anterior;
+  }
 });

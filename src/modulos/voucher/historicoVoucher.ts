@@ -41,9 +41,22 @@ export async function identificarAutor(tx: Prisma.TransactionClient, req: Reques
   throw new Error(entrar);
 }
 
+export async function registrarEdicao(
+  tx: Prisma.TransactionClient, origem: string, req: Request, autor: Autor,
+  tela = req.headers["x-neofrota-tela"],
+) {
+  // Somente a configuração do servidor pode suspender a auditoria de edições.
+  if (process.env.HISTORICO_EDICAO_VOUCHER === "false") {
+    await tx.$queryRaw`SELECT set_config('neofrota.auditoria', ${'{"edicao":"sem_historico"}'}, true)`;
+    return;
+  }
+  await registrarOrigem(tx, origem, req, autor, tela, process.env.HISTORICO_EDICAO_VOUCHER === "tolerante");
+}
+
 export async function registrarOrigem(tx: Prisma.TransactionClient, origem: string, req?: Request, autor?: Autor,
-  tela = req?.headers["x-neofrota-tela"]) {
+  tela = req?.headers["x-neofrota-tela"], tolerante = false) {
   const contexto = JSON.stringify({
+    edicao: tolerante ? "tolerante" : undefined,
     origem, perfil: autor?.perfil ?? (req ? "Desconhecido" : "Sistema"),
     autorId: autor?.id.toString(), autorNome: autor?.nome,
     tela: typeof tela === "string" && ["Relatorios", "Edicao", "PortalCliente", "AppMotorista", "AppOperadora", "Web"].includes(tela)
@@ -60,7 +73,8 @@ export async function prepararEdicao(tx: Prisma.TransactionClient, req: Request,
     motoristaId: autor.perfil === "Motorista" ? autor.id : undefined };
   if ((excluir && autor.perfil !== "Operador") || !await tx.voucher.count({ where }))
     throw new Error("Voucher indisponível para este usuário.");
-  await registrarOrigem(tx, excluir ? "Exclusão" : "Edição individual", req, autor);
+  if (excluir) await registrarOrigem(tx, "Exclusão", req, autor);
+  else await registrarEdicao(tx, "Edição individual", req, autor);
   return autor;
 }
 

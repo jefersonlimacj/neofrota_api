@@ -106,6 +106,20 @@ test("não permite acesso anônimo, sessão inválida, uso como bearer ou após 
   assert.ok((await editar({ cookie }, conclusao())).errors);
   assert.equal(eventos.length, 0);
 });
+test("modo de contingência conclui sem enviar dados de autoria ao histórico", async () => {
+  const cookie = (await login()).cookie.split(";")[0];
+  const anterior = process.env.HISTORICO_EDICAO_VOUCHER;
+  try {
+    process.env.HISTORICO_EDICAO_VOUCHER = "false";
+    assert.ok((await editar({}, conclusao())).errors);
+    assert.equal((await editar({ cookie }, conclusao())).errors, undefined);
+    assert.equal(voucher.status, "Concluido");
+    assert.deepEqual(eventos, [{ edicao: "sem_historico" }]);
+  } finally {
+    if (anterior === undefined) delete process.env.HISTORICO_EDICAO_VOUCHER;
+    else process.env.HISTORICO_EDICAO_VOUCHER = anterior;
+  }
+});
 test("sessão antiga não edita cadastro, outros motoristas, passageiros ou vouchers fechados", async () => {
   const cookie = (await login()).cookie.split(";")[0];
   const input = conclusao();

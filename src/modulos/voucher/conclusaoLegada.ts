@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import type { Request } from "express";
-import { registrarOrigem } from "./historicoVoucher";
+import { registrarEdicao } from "./historicoVoucher";
 
 type Presenca = {
   id: string;
@@ -67,7 +67,7 @@ export async function concluirLegado(
   const total = Number(voucher.valorViagem) + Number(voucher.valorDeslocamento) +
     Number(voucher.valorHoraParada) + Number(voucher.valorPedagio);
   const rateio = presentes ? total / presentes : 0;
-  await registrarOrigem(tx, "Conclusão pelo app antigo", req, {
+  await registrarEdicao(tx, "Conclusão pelo app antigo", req, {
     perfil: "Motorista", id: motoristaId, nome: voucher.motorista.nome, operadoraId: voucher.operadoraId,
   }, "AppMotorista");
   const resultado = await tx.voucher.updateMany({
