@@ -265,12 +265,33 @@ export const voucherTypes = gql`
     voucherPassageiros: [VoucherPassageiro]
   }
 
+  input PresencaMotoristaInput {
+    id: ID!
+    passageiroId: ID!
+    horarioEmbarqueReal: DateTime!
+    statusPresenca: StatusPresenca!
+  }
+
+  input ConclusaoMotoristaInput {
+    id: ID!
+    assinatura: String!
+    dataHoraConclusao: DateTime!
+    qntTempoParado: Int!
+    observacaoMotorista: String
+    passageiros: [PresencaMotoristaInput!]!
+  }
+
+  type ConfirmacaoVoucherMotorista {
+    id: ID!
+  }
+
   # Mutations
   extend type Mutation {
     criarVoucher(input: VoucherCreateInput!): Voucher!
     gerarVouchersEmMassa(inputs: [VoucherCreateInput!]!): [Voucher]
     criarVouchers(input: [VoucherCreateInput!]!): [Voucher!]!
     editarVoucher(input: VoucherUpdateInput!): Voucher!
+    concluirVoucherMotorista(input: ConclusaoMotoristaInput!): ConfirmacaoVoucherMotorista!
     deletarVoucher(id: ID!): Boolean!
     editarVouchersEmMassa(input: EditarVouchersEmMassaInput!): BatchPayload!
   }

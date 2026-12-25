@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.moduloFinanceiroResolvers = void 0;
 const client_1 = require("@prisma/client");
 const prisma_1 = require("../../prisma");
+const acessoFinanceiro_1 = require("../motorista/acessoFinanceiro");
 exports.moduloFinanceiroResolvers = {
     Query: {
         faturamentoParcialOperadoraID: async (_, args) => {
@@ -200,7 +201,8 @@ exports.moduloFinanceiroResolvers = {
             dataRecharts.sort((a, b) => Number(a.dia) - Number(b.dia));
             return dataRecharts;
         },
-        resumoFaturamento: async (_, args) => {
+        resumoFaturamento: async (_, args, { req }) => {
+            await (0, acessoFinanceiro_1.exigirFinanceiro)(req);
             const dataInicio = new Date(`${args.ano}-01-01T00:00:00.000Z`);
             const dataFim = new Date(`${args.ano}-12-31T23:59:59.999Z`);
             const vouchers = await prisma_1.prisma.voucher.findMany({

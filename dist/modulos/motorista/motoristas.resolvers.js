@@ -4,17 +4,13 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.motoristaResolvers = void 0;
-exports.lerMotoristaLegado = lerMotoristaLegado;
 const client_1 = require("@prisma/client");
 const prisma_1 = require("../../prisma");
 const admin_usuarios_resolvers_1 = require("../admin_usuario/admin_usuarios.resolvers");
 const controleMotoristas_1 = require("./controleMotoristas");
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
-const sessaoConclusao_1 = require("./sessaoConclusao");
+const acessoFinanceiro_1 = require("./acessoFinanceiro");
 const JWT_SECRET = "MINHA_CHAVE_SECRETA_SUPER_SECRETA";
-function lerMotoristaLegado(req) {
-    return (0, sessaoConclusao_1.motoristaDaConclusao)(req, JWT_SECRET);
-}
 async function operadoraDaSessao({ req }) {
     const id = (0, admin_usuarios_resolvers_1.obterAdminId)(req.headers.authorization, "Entre novamente para gerenciar motoristas.");
     const admin = await prisma_1.prisma.adminUsuario.findUnique({
@@ -34,6 +30,7 @@ function idDoMotorista(id) {
 }
 exports.motoristaResolvers = {
     Query: {
+        sessaoMotorista: (_, _args, { req }) => (0, acessoFinanceiro_1.sessaoMotorista)(req),
         async motoristasParaControle(_, { filtro }, contexto) {
             return (0, controleMotoristas_1.listarMotoristasParaControle)(await operadoraDaSessao(contexto), filtro);
         },
@@ -197,7 +194,7 @@ exports.motoristaResolvers = {
                 },
             });
         },
-        loginMotorista: async (_, { email, senha }, contexto) => {
+        loginMotorista: async (_, { email, senha }) => {
             const motorista = await prisma_1.prisma.motorista.findUnique({
                 where: { email },
                 include: { operadora: { select: { statusOperadora: true } } },
@@ -205,24 +202,22 @@ exports.motoristaResolvers = {
             if (!motorista || motorista.tipoMotorista === "Excluido") {
                 throw new Error("Email ou senha inválidos.");
             }
-            // Valida senha com bcrypt
             const isValid = motorista.senha === senha;
             if (!isValid) {
                 throw new Error("Email ou senha inválidos.");
             }
-            if (motorista.operadora?.statusOperadora === false) {
+            if (!motorista.operadora?.statusOperadora || !motorista.operadoraId) {
                 throw new Error("Operadora desativada. Entre em contato com o administrador.");
             }
-            if (motorista.statusMotorista === false) {
+            if (!motorista.statusMotorista) {
                 throw new Error("Motorista bloqueado. Fale com sua operadora.");
             }
             // Gera token
             const token = jsonwebtoken_1.default.sign({
                 motoristaId: motorista.id.toString(),
                 operadoraId: motorista.operadoraId?.toString(),
+                versaoAcesso: admin_usuarios_resolvers_1.versaoAcessoMotorista,
             }, JWT_SECRET);
-            if (contexto?.req.res)
-                (0, sessaoConclusao_1.emitirSessaoConclusao)(contexto.req.res, motorista.id, JWT_SECRET);
             return { token };
         },
     },

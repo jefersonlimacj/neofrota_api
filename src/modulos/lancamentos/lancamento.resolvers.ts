@@ -1,8 +1,11 @@
 import { prisma } from "../../prisma";
+import { exigirFinanceiro } from "../motorista/acessoFinanceiro";
+import type { Request } from "express";
 
 export const lancamentosResolvers = {
   Query: {
-    lancamentos: async (_: any, args: any) => {
+    lancamentos: async (_: any, args: any, { req }: { req: Request }) => {
+      await exigirFinanceiro(req);
       const { dataInicial, dataFinal, ...restFiltro } = args.filter || {};
 
       const dataHoraFilter: any = {};

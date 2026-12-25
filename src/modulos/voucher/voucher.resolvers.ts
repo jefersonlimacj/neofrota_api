@@ -1,10 +1,14 @@
 import { historicoVoucher, identificarAutor, prepararEdicao, registrarOrigem, type ContextoVoucher } from "./historicoVoucher";
 import { editarVouchersEmMassa } from "./editarVouchersEmMassa";
-import { concluirLegado } from "./conclusaoLegada";
-import { lerMotoristaLegado } from "../motorista/motoristas.resolvers";
+import { concluirPeloMotorista, type Conclusao } from "./conclusaoMotorista";
+import { lerSessao } from "../admin_usuario/admin_usuarios.resolvers";
+import { financeiroRestrito, exigirFinanceiro, exigirMotorista } from "../motorista/acessoFinanceiro";
 import { VoucherPassageiro } from "@prisma/client";
 import { prisma } from "../../prisma";
 import { validarMotoristasDisponiveis } from "../motorista/motoristaOperacional";
+
+const valorVisivel = async (parent: Record<string, unknown>, _: unknown, { req }: ContextoVoucher,
+  info: { fieldName: string }) => (await financeiroRestrito(req)) ? null : parent[info.fieldName];
 
 export const voucherResolvers = {
   Query: {
@@ -122,7 +126,8 @@ export const voucherResolvers = {
       return vouchers;
     },
 
-    vouchersFiltrados: async (_: any, { filtro }: any) => {
+    vouchersFiltrados: async (_: any, { filtro }: any, { req }: ContextoVoucher) => {
+      await exigirFinanceiro(req);
       const {
         operadoraId,
         dataInicio,
@@ -255,7 +260,10 @@ export const voucherResolvers = {
     vouchersMotoristaData: async (
       _: any,
       args: { motoristaId: any; diaSelecionado: string },
+      { req }: ContextoVoucher,
     ) => {
+      const sessao = await exigirMotorista(req);
+      if (sessao.motoristaId !== String(args.motoristaId)) throw new Error("Viagem indisponível.");
       function formatarDiaSelecionado(dayYYYYMMDD: string) {
         const start = new Date(`${dayYYYYMMDD}T00:00:00.000Z`);
         const end = new Date(start);
@@ -267,7 +275,7 @@ export const voucherResolvers = {
       return await prisma.voucher.findMany({
         where: {
           AND: [
-            { motoristaId: args.motoristaId },
+            { motoristaId: BigInt(sessao.motoristaId), operadoraId: BigInt(sessao.operadoraId) },
             { dataHoraProgramado: { gte: start, lt: end } },
           ],
         },
@@ -353,6 +361,14 @@ export const voucherResolvers = {
   },
 
   Voucher: {
+    valorViagem: valorVisivel,
+    valorViagemRepasse: valorVisivel,
+    valorDeslocamento: valorVisivel,
+    valorDeslocamentoRepasse: valorVisivel,
+    valorHoraParada: valorVisivel,
+    valorHoraParadaRepasse: valorVisivel,
+    valorPedagio: valorVisivel,
+    valorEstacionamento: valorVisivel,
     id: (parent: any) => String(parent.id),
     empresaClienteId: (parent: any) => String(parent.empresaClienteId),
     unidadeClienteId: (parent: any) => String(parent.unidadeClienteId),
@@ -367,6 +383,7 @@ export const voucherResolvers = {
   },
 
   VoucherPassageiro: {
+    rateio: valorVisivel,
     id: (parent: VoucherPassageiro) => String(parent.id),
     voucherId: async (parent: VoucherPassageiro) => {
       return await prisma.voucher.findUnique({
@@ -381,6 +398,10 @@ export const voucherResolvers = {
   },
 
   Mutation: {
+    concluirVoucherMotorista: async (_: unknown, { input }: { input: Conclusao }, { req }: ContextoVoucher) => {
+      const sessao = await exigirMotorista(req);
+      return prisma.$transaction(tx => concluirPeloMotorista(tx, req, input, BigInt(sessao.motoristaId), BigInt(sessao.operadoraId)));
+    },
     criarVoucher: async (_: any, { input }: any, { req }: ContextoVoucher) => {
       const { passageiros, ...voucherData } = input;
       const motoristaId = BigInt(voucherData.motoristaId);
@@ -498,9 +519,10 @@ export const voucherResolvers = {
       // Clientes antigos ainda enviam os dados de criação. A edição só registra o autor no histórico.
       const { id, passageiros, adminUsuarioId: _criador, dataHoraCriacao: _criacao, ...updateData } = input;
       const voucherId = Number(id);
-      const legado = lerMotoristaLegado(req);
+      if (lerSessao(req.headers.authorization)?.motoristaId) {
+        throw new Error("Use a conclusão de viagem do aplicativo atualizado.");
+      }
       return prisma.$transaction(async tx => {
-        if (legado !== undefined) return concluirLegado(tx, req, input, legado);
         await prepararEdicao(tx, req, voucherId);
         // 1. Sincroniza passageiros PRIMEIRO (se foi enviado no payload)
         if (passageiros !== undefined) {

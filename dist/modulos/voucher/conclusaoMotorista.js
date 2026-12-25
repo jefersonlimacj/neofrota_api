@@ -1,29 +1,22 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.concluirLegado = concluirLegado;
+exports.concluirPeloMotorista = concluirPeloMotorista;
 const historicoVoucher_1 = require("./historicoVoucher");
-// A versão antiga reenvia as tarifas exibidas. Nunca gravar esses valores.
-const campos = new Set([
-    "id", "assinatura", "dataHoraConclusao", "qntTempoParado", "observacaoMotorista",
-    "status", "passageiros", "valorViagem", "valorViagemRepasse", "valorDeslocamento",
-    "valorDeslocamentoRepasse", "valorHoraParada", "valorHoraParadaRepasse",
-    "valorPedagio", "valorEstacionamento",
-]);
 const indisponivel = "Não foi possível concluir este voucher. Atualize a programação.";
 const dataValida = (data) => typeof data === "string" && Number.isFinite(Date.parse(data));
-async function concluirLegado(tx, req, input, motoristaId) {
+async function concluirPeloMotorista(tx, req, input, motoristaId, operadoraId) {
     const id = Number(input.id);
     const lista = input.passageiros;
-    if (!Number.isSafeInteger(id) || id <= 0 || input.status !== "Concluido" ||
-        Object.keys(input).some(campo => !campos.has(campo)) ||
+    if (!Number.isSafeInteger(id) || id <= 0 ||
         !dataValida(input.dataHoraConclusao) || !Number.isInteger(input.qntTempoParado) ||
         input.qntTempoParado < 0 || input.qntTempoParado > 4 ||
         !/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(input.assinatura) ||
         !Array.isArray(lista))
         throw new Error(indisponivel);
+    const status = { in: ["Aberto", "EmAndamento"] };
     const voucher = await tx.voucher.findFirst({
         where: {
-            id, motoristaId, status: "Aberto", validacaoCliente: false,
+            id, motoristaId, operadoraId, status, validacaoCliente: false,
             motorista: { statusMotorista: true, tipoMotorista: { not: "Excluido" } },
             operadora: { statusOperadora: true },
         },
@@ -46,11 +39,11 @@ async function concluirLegado(tx, req, input, motoristaId) {
     const total = Number(voucher.valorViagem) + Number(voucher.valorDeslocamento) +
         Number(voucher.valorHoraParada) + Number(voucher.valorPedagio);
     const rateio = presentes ? total / presentes : 0;
-    await (0, historicoVoucher_1.registrarOrigem)(tx, "Conclusão pelo app antigo", req, {
+    await (0, historicoVoucher_1.registrarEdicao)(tx, "Conclusão pelo motorista", req, {
         perfil: "Motorista", id: motoristaId, nome: voucher.motorista.nome, operadoraId: voucher.operadoraId,
     }, "AppMotorista");
     const resultado = await tx.voucher.updateMany({
-        where: { id, motoristaId, status: "Aberto", validacaoCliente: false },
+        where: { id, motoristaId, operadoraId, status, validacaoCliente: false },
         data: {
             status: "Concluido", assinatura: input.assinatura, dataHoraConclusao: input.dataHoraConclusao,
             qntTempoParado: input.qntTempoParado, observacaoMotorista: input.observacaoMotorista,

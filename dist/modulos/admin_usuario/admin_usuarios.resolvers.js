@@ -3,19 +3,23 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.adminUsuarioResolvers = void 0;
+exports.adminUsuarioResolvers = exports.versaoAcessoMotorista = void 0;
 exports.lerSessao = lerSessao;
 exports.obterAdminId = obterAdminId;
 const prisma_1 = require("../../prisma");
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 // import bcrypt from "bcryptjs";
 const JWT_SECRET = "MINHA_CHAVE_SECRETA_SUPER_SECRETA";
+exports.versaoAcessoMotorista = 1;
 function lerSessao(authorization) {
     try {
         const token = authorization?.match(/^Bearer (\S+)$/i)?.[1];
         const sessao = token && jsonwebtoken_1.default.verify(token, JWT_SECRET, { algorithms: ["HS256"] });
-        if (sessao && typeof sessao !== "string")
+        if (sessao && typeof sessao !== "string") {
+            if (sessao.motoristaId && sessao.versaoAcesso !== exports.versaoAcessoMotorista)
+                return;
             return sessao;
+        }
     }
     catch {
         // Token inválido ou expirado.

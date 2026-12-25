@@ -6,11 +6,16 @@ import jwt from "jsonwebtoken";
 
 const JWT_SECRET = "MINHA_CHAVE_SECRETA_SUPER_SECRETA";
 
+export const versaoAcessoMotorista = 1;
+
 export function lerSessao(authorization?: string) {
   try {
     const token = authorization?.match(/^Bearer (\S+)$/i)?.[1];
     const sessao = token && jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] });
-    if (sessao && typeof sessao !== "string") return sessao;
+    if (sessao && typeof sessao !== "string") {
+      if (sessao.motoristaId && sessao.versaoAcesso !== versaoAcessoMotorista) return;
+      return sessao;
+    }
   } catch {
     // Token inválido ou expirado.
   }

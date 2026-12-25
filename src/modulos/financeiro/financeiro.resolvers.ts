@@ -1,5 +1,7 @@
 import { NaturezaVoucher, Prisma, StatusVoucher } from "@prisma/client";
 import { prisma } from "../../prisma";
+import { exigirFinanceiro } from "../motorista/acessoFinanceiro";
+import type { Request } from "express";
 
 export const moduloFinanceiroResolvers = {
   Query: {
@@ -278,8 +280,10 @@ export const moduloFinanceiroResolvers = {
 
     resumoFaturamento: async (
       _: any,
-      args: { motoristaId: string; ano: number }
+      args: { motoristaId: string; ano: number },
+      { req }: { req: Request }
     ) => {
+      await exigirFinanceiro(req);
       const dataInicio = new Date(`${args.ano}-01-01T00:00:00.000Z`);
       const dataFim = new Date(`${args.ano}-12-31T23:59:59.999Z`);
 

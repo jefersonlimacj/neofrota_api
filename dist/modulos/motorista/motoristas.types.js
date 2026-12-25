@@ -40,7 +40,15 @@ exports.motoristaTypes = (0, graphql_tag_1.default) `
     direction: SortOrder!
   }
 
+  type SessaoMotorista {
+    motoristaId: ID!
+    operadoraId: ID!
+    email: String!
+    tipoMotorista: String
+  }
+
   type Query {
+    sessaoMotorista: SessaoMotorista
     motoristasParaControle(filtro: FiltroControleMotoristas!): PaginaControleMotoristas!
     motoristas: [Motorista]
     motorista(id: ID!): Motorista

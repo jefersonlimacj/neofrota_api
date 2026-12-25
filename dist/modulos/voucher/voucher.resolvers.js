@@ -3,10 +3,12 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.voucherResolvers = void 0;
 const historicoVoucher_1 = require("./historicoVoucher");
 const editarVouchersEmMassa_1 = require("./editarVouchersEmMassa");
-const conclusaoLegada_1 = require("./conclusaoLegada");
-const motoristas_resolvers_1 = require("../motorista/motoristas.resolvers");
+const conclusaoMotorista_1 = require("./conclusaoMotorista");
+const admin_usuarios_resolvers_1 = require("../admin_usuario/admin_usuarios.resolvers");
+const acessoFinanceiro_1 = require("../motorista/acessoFinanceiro");
 const prisma_1 = require("../../prisma");
 const motoristaOperacional_1 = require("../motorista/motoristaOperacional");
+const valorVisivel = async (parent, _, { req }, info) => (await (0, acessoFinanceiro_1.financeiroRestrito)(req)) ? null : parent[info.fieldName];
 exports.voucherResolvers = {
     Query: {
         historicoVoucher: historicoVoucher_1.historicoVoucher,
@@ -116,7 +118,8 @@ exports.voucherResolvers = {
             });
             return vouchers;
         },
-        vouchersFiltrados: async (_, { filtro }) => {
+        vouchersFiltrados: async (_, { filtro }, { req }) => {
+            await (0, acessoFinanceiro_1.exigirFinanceiro)(req);
             const { operadoraId, dataInicio, dataFim, empresaClienteId, unidadeClienteId, motoristaId, solicitanteId, validadorId, modeloFixoId, modeloTurnoId, rotaId, adminUsuarioId, tipoCorrida, natureza, status, validacaoCliente } = filtro;
             let filtroData = undefined;
             if (dataInicio || dataFim) {
@@ -218,7 +221,10 @@ exports.voucherResolvers = {
                 },
             });
         },
-        vouchersMotoristaData: async (_, args) => {
+        vouchersMotoristaData: async (_, args, { req }) => {
+            const sessao = await (0, acessoFinanceiro_1.exigirMotorista)(req);
+            if (sessao.motoristaId !== String(args.motoristaId))
+                throw new Error("Viagem indisponível.");
             function formatarDiaSelecionado(dayYYYYMMDD) {
                 const start = new Date(`${dayYYYYMMDD}T00:00:00.000Z`);
                 const end = new Date(start);
@@ -229,7 +235,7 @@ exports.voucherResolvers = {
             return await prisma_1.prisma.voucher.findMany({
                 where: {
                     AND: [
-                        { motoristaId: args.motoristaId },
+                        { motoristaId: BigInt(sessao.motoristaId), operadoraId: BigInt(sessao.operadoraId) },
                         { dataHoraProgramado: { gte: start, lt: end } },
                     ],
                 },
@@ -314,6 +320,14 @@ exports.voucherResolvers = {
         },
     },
     Voucher: {
+        valorViagem: valorVisivel,
+        valorViagemRepasse: valorVisivel,
+        valorDeslocamento: valorVisivel,
+        valorDeslocamentoRepasse: valorVisivel,
+        valorHoraParada: valorVisivel,
+        valorHoraParadaRepasse: valorVisivel,
+        valorPedagio: valorVisivel,
+        valorEstacionamento: valorVisivel,
         id: (parent) => String(parent.id),
         empresaClienteId: (parent) => String(parent.empresaClienteId),
         unidadeClienteId: (parent) => String(parent.unidadeClienteId),
@@ -327,6 +341,7 @@ exports.voucherResolvers = {
         },
     },
     VoucherPassageiro: {
+        rateio: valorVisivel,
         id: (parent) => String(parent.id),
         voucherId: async (parent) => {
             return await prisma_1.prisma.voucher.findUnique({
@@ -340,6 +355,10 @@ exports.voucherResolvers = {
         },
     },
     Mutation: {
+        concluirVoucherMotorista: async (_, { input }, { req }) => {
+            const sessao = await (0, acessoFinanceiro_1.exigirMotorista)(req);
+            return prisma_1.prisma.$transaction(tx => (0, conclusaoMotorista_1.concluirPeloMotorista)(tx, req, input, BigInt(sessao.motoristaId), BigInt(sessao.operadoraId)));
+        },
         criarVoucher: async (_, { input }, { req }) => {
             const { passageiros, ...voucherData } = input;
             const motoristaId = BigInt(voucherData.motoristaId);
@@ -450,10 +469,10 @@ exports.voucherResolvers = {
             // Clientes antigos ainda enviam os dados de criação. A edição só registra o autor no histórico.
             const { id, passageiros, adminUsuarioId: _criador, dataHoraCriacao: _criacao, ...updateData } = input;
             const voucherId = Number(id);
-            const legado = (0, motoristas_resolvers_1.lerMotoristaLegado)(req);
+            if ((0, admin_usuarios_resolvers_1.lerSessao)(req.headers.authorization)?.motoristaId) {
+                throw new Error("Use a conclusão de viagem do aplicativo atualizado.");
+            }
             return prisma_1.prisma.$transaction(async (tx) => {
-                if (legado !== undefined)
-                    return (0, conclusaoLegada_1.concluirLegado)(tx, req, input, legado);
                 await (0, historicoVoucher_1.prepararEdicao)(tx, req, voucherId);
                 // 1. Sincroniza passageiros PRIMEIRO (se foi enviado no payload)
                 if (passageiros !== undefined) {

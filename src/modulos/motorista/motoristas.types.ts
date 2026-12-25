@@ -35,7 +35,15 @@ export const motoristaTypes = gql`
     direction: SortOrder!
   }
 
+  type SessaoMotorista {
+    motoristaId: ID!
+    operadoraId: ID!
+    email: String!
+    tipoMotorista: String
+  }
+
   type Query {
+    sessaoMotorista: SessaoMotorista
     motoristasParaControle(filtro: FiltroControleMotoristas!): PaginaControleMotoristas!
     motoristas: [Motorista]
     motorista(id: ID!): Motorista

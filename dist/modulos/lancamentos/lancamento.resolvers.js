@@ -2,9 +2,11 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.lancamentosResolvers = void 0;
 const prisma_1 = require("../../prisma");
+const acessoFinanceiro_1 = require("../motorista/acessoFinanceiro");
 exports.lancamentosResolvers = {
     Query: {
-        lancamentos: async (_, args) => {
+        lancamentos: async (_, args, { req }) => {
+            await (0, acessoFinanceiro_1.exigirFinanceiro)(req);
             const { dataInicial, dataFinal, ...restFiltro } = args.filter || {};
             const dataHoraFilter = {};
             if (dataInicial) {

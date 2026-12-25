@@ -1,19 +1,15 @@
 import { Motorista, Prisma } from "@prisma/client";
 import { prisma } from "../../prisma";
-import { obterAdminId } from "../admin_usuario/admin_usuarios.resolvers";
+import { obterAdminId, versaoAcessoMotorista } from "../admin_usuario/admin_usuarios.resolvers";
 import { listarMotoristasParaControle, type FiltroControleMotoristas } from "./controleMotoristas";
 
 import jwt from "jsonwebtoken";
 import type { Request } from "express";
-import { emitirSessaoConclusao, motoristaDaConclusao } from "./sessaoConclusao";
+import { sessaoMotorista } from "./acessoFinanceiro";
 
 const JWT_SECRET = "MINHA_CHAVE_SECRETA_SUPER_SECRETA";
 
-type ContextoMotorista = { req: { headers: { authorization?: string } } };
-
-export function lerMotoristaLegado(req: Request) {
-  return motoristaDaConclusao(req, JWT_SECRET);
-}
+type ContextoMotorista = { req: Request };
 
 async function operadoraDaSessao({ req }: ContextoMotorista) {
   const id = obterAdminId(req.headers.authorization, "Entre novamente para gerenciar motoristas.");
@@ -36,6 +32,7 @@ function idDoMotorista(id: string) {
 
 export const motoristaResolvers = {
   Query: {
+    sessaoMotorista: (_: unknown, _args: unknown, { req }: ContextoMotorista) => sessaoMotorista(req),
     async motoristasParaControle(
       _: unknown,
       { filtro }: { filtro: FiltroControleMotoristas },
@@ -245,7 +242,6 @@ export const motoristaResolvers = {
     loginMotorista: async (
       _: any,
       { email, senha }: { email: string; senha: string },
-      contexto?: { req: Request },
     ) => {
       const motorista = await prisma.motorista.findUnique({
         where: { email },
@@ -256,16 +252,14 @@ export const motoristaResolvers = {
         throw new Error("Email ou senha inválidos.");
       }
 
-      // Valida senha com bcrypt
-
       const isValid = motorista.senha === senha;
       if (!isValid) {
         throw new Error("Email ou senha inválidos.");
       }
-      if (motorista.operadora?.statusOperadora === false) {
+      if (!motorista.operadora?.statusOperadora || !motorista.operadoraId) {
         throw new Error("Operadora desativada. Entre em contato com o administrador.");
       }
-      if (motorista.statusMotorista === false) {
+      if (!motorista.statusMotorista) {
         throw new Error("Motorista bloqueado. Fale com sua operadora.");
       }
 
@@ -274,11 +268,11 @@ export const motoristaResolvers = {
         {
           motoristaId: motorista.id.toString(),
           operadoraId: motorista.operadoraId?.toString(),
+          versaoAcesso: versaoAcessoMotorista,
         },
         JWT_SECRET,
       );
 
-      if (contexto?.req.res) emitirSessaoConclusao(contexto.req.res, motorista.id, JWT_SECRET);
       return { token };
     },
   },
