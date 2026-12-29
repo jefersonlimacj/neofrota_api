@@ -1,0 +1,1 @@
+import JSZip from 'jszip';import fs from 'node:fs';let z=await JSZip.loadAsync(fs.readFileSync('modelo.xlsx'));for(let f of ['xl/pivotTables/pivotTable.xml','xl/worksheets/sheet1.xml','xl/worksheets/sheet3.xml']){let s=await z.file(f).async('string');console.log(f,s.match(/<x:dataField .{1,135}|<x:c r="B8".{1,100}|<x:c r="O2".{1,100}|t="e"/g)?.slice(0,3))}

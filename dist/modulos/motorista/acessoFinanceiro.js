@@ -6,7 +6,9 @@ exports.financeiroRestrito = financeiroRestrito;
 exports.exigirFinanceiro = exigirFinanceiro;
 const prisma_1 = require("../../prisma");
 const admin_usuarios_resolvers_1 = require("../admin_usuario/admin_usuarios.resolvers");
+const versaoApp_1 = require("./versaoApp");
 async function consultar(req) {
+    (0, versaoApp_1.validarVersaoMotorista)(req);
     const sessao = (0, admin_usuarios_resolvers_1.lerSessao)(req.headers.authorization);
     if (!sessao?.motoristaId || !sessao.operadoraId)
         return null;

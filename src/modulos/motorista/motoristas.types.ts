@@ -42,7 +42,14 @@ export const motoristaTypes = gql`
     tipoMotorista: String
   }
 
+  type PoliticaAppMotorista {
+    androidMinVersionCode: Int!
+    androidUrl: String!
+  }
+
   type Query {
+    politicaAppMotorista: PoliticaAppMotorista!
+    appStoreIdAtualizacaoObrigatoria: String
     sessaoMotorista: SessaoMotorista
     motoristasParaControle(filtro: FiltroControleMotoristas!): PaginaControleMotoristas!
     motoristas: [Motorista]

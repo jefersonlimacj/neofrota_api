@@ -24,6 +24,7 @@ export const voucherTypes = gql`
 
   type Voucher {
     id: ID!
+    reaberturaId: ID
 
     # Dados básicos
     origem: String
@@ -274,6 +275,7 @@ export const voucherTypes = gql`
 
   input ConclusaoMotoristaInput {
     id: ID!
+    reaberturaId: ID
     assinatura: String!
     dataHoraConclusao: DateTime!
     qntTempoParado: Int!

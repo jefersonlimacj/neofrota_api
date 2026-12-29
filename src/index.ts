@@ -27,21 +27,23 @@ async function startServer() {
         "http://localhost:5174",
         "http://localhost:8081",
         "http://127.0.0.1:8081",
+        "http://172.20.10.4:8081",
         "http://187.77.253.131:5173",
         "http://187.77.253.131:5172",
-        "https://app.neofrota.com",
         "https://neofrota.com",
-        "https://app.neofrota.com.br",
-        "https://acesso.neofrota.com.br",
+        "https://app.neofrota.com",
         "https://acesso.neofrota.com",
         "https://motorista.neofrota.com",
-        "https://neofrota.com.br",
       ],
       credentials: true,
     }),
   );
-  app.put("/graphql/catalogo/:modeloId/:cor", verificarOwner,
-    express.raw({ type: "image/png", limit: "5mb" }), enviarFoto);
+  app.put(
+    "/graphql/catalogo/:modeloId/:cor",
+    verificarOwner,
+    express.raw({ type: "image/png", limit: "5mb" }),
+    enviarFoto,
+  );
   app.use(
     "/graphql",
     express.json(),

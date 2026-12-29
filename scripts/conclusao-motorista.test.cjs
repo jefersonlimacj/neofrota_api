@@ -8,8 +8,9 @@ const { typeDefs } = require("../src/graphql/typeDefs");
 
 const motorista = { id: 42n, nome: "Ana", email: "teste@example.invalid", senha: "teste", statusMotorista: true,
   tipoMotorista: "Funcionario", operadoraId: 8n, operadora: { statusOperadora: true } };
-let voucher, passageiros, eventos, server, http, url;
+let voucher, passageiros, eventos, server, http, url, reaberturas;
 const tx = {
+  historicoVoucher: { findMany: () => reaberturas },
   motorista: { findUnique: () => motorista },
   adminUsuario: { findUnique: () => ({ id: 7n, nome: "Operador", operadoraId: 8n }) },
   solicitante: { findUnique: () => ({ id: 9n, nome: "Cliente", statusSolicitante: true,
@@ -20,7 +21,8 @@ const tx = {
       return [voucher];
     },
     findFirst: ({ where }) => where.id === voucher.id && where.motoristaId === voucher.motoristaId &&
-      where.status.in.includes(voucher.status) && where.operadoraId === voucher.operadoraId && where.validacaoCliente === voucher.validacaoCliente
+      where.status.in.includes(voucher.status) && where.operadoraId === voucher.operadoraId &&
+      (where.validacaoCliente === undefined || where.validacaoCliente === voucher.validacaoCliente)
       ? { ...voucher, motorista, passageiros } : null,
     updateMany: ({ data }) => { Object.assign(voucher, data); return { count: 1 }; },
     count: ({ where }) => Number(where.operadoraId === 8n && where.id === voucher.id &&
@@ -44,7 +46,12 @@ const { motoristaResolvers } = require("../src/modulos/motorista/motoristas.reso
 const { voucherResolvers } = require("../src/modulos/voucher/voucher.resolvers");
 
 before(async () => {
-  server = new ApolloServer({ typeDefs, resolvers: { Query: { sessaoMotorista: motoristaResolvers.Query.sessaoMotorista, vouchersMotoristaData: voucherResolvers.Query.vouchersMotoristaData }, Mutation: {
+  server = new ApolloServer({ typeDefs, resolvers: {
+    Voucher: {
+      valorViagem: voucherResolvers.Voucher.valorViagem,
+      valorEstacionamento: voucherResolvers.Voucher.valorEstacionamento,
+    },
+    Query: { sessaoMotorista: motoristaResolvers.Query.sessaoMotorista, vouchersMotoristaData: voucherResolvers.Query.vouchersMotoristaData }, Mutation: {
     concluirVoucherMotorista: voucherResolvers.Mutation.concluirVoucherMotorista,
     loginMotorista: motoristaResolvers.Mutation.loginMotorista,
     editarVoucher: voucherResolvers.Mutation.editarVoucher,
@@ -63,6 +70,7 @@ beforeEach(() => {
     valorViagem: 20, valorHoraParada: 4, valorDeslocamento: null, valorPedagio: 1, valorEstacionamento: 8 };
   passageiros = [{ id: 3, passageiroId: 101n }, { id: 4, passageiroId: 102n }];
   eventos = [];
+  reaberturas = [];
 });
 async function enviar(query, variables, headers = {}) {
   const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json", ...headers },
@@ -147,7 +155,32 @@ for (const tipo of ["Funcionario","Agregado"]) test(tipo+" usa somente concluirV
   assert.deepEqual(passageiros.map(p=>p.rateio),[25,0]);
   assert.equal(eventos[0].autorId,"42");
   assert.equal(eventos[0].tela,"AppMotorista");
-  assert.ok((await concluir(h,input)).errors);
+  assert.equal((await concluir(h,input)).data.concluirVoucherMotorista.id,"21");
+  assert.equal(eventos.length,1);
+  assert.ok((await concluir(h,{...input,assinatura:"data:image/png;base64,AAAA"})).errors);
+});
+test("uma assinatura anterior não fecha o voucher depois da reabertura", async () => {
+  const h = await headers();
+  const input = { ...conclusao(), reaberturaId: "0" };
+  assert.equal((await concluir(h, input)).errors, undefined);
+  voucher.validacaoCliente = true;
+  assert.equal((await concluir(h, input)).errors, undefined);
+  const outra = { ...input, assinatura: "data:image/png;base64,AAAA" };
+  assert.equal((await concluir(h, outra)).errors[0].extensions.code, "VOUCHER_JA_ASSINADO");
+  voucher.validacaoCliente = false;
+  voucher.status = "Aberto";
+  voucher.dataHoraConclusao = null;
+  voucher.assinatura = null;
+  reaberturas = [{ voucherId: 21, id: 47n, instante: new Date(Date.now() + 1000) }];
+  for (const anterior of [input, outra, { ...outra, reaberturaId: undefined }]) {
+    assert.equal((await concluir(h, anterior)).errors[0].extensions.code, "VOUCHER_REABERTO");
+  }
+  assert.equal(voucher.status, "Aberto");
+  assert.equal(eventos.length, 1);
+  const nova = { ...outra, reaberturaId: "47" };
+  assert.equal((await concluir(h, nova)).errors, undefined);
+  assert.equal(voucher.assinatura, nova.assinatura);
+  assert.equal(eventos.length, 2);
 });
 test("operadora e portal preservam a edição e autoria",async()=>{
   for (const [token,tela,perfil,id] of [
@@ -158,4 +191,26 @@ test("operadora e portal preservam a edição e autoria",async()=>{
     const evento=eventos.at(-1);
     assert.deepEqual([evento.perfil,evento.autorId,evento.tela],[perfil,id,tela]);
   }
+});
+
+test("valores são ocultados na resposta GraphQL do funcionário e respeitam a mudança de perfil", async () => {
+  const h = await headers();
+  const consultar = () => enviar(
+    '{vouchersMotoristaData(motoristaId:"42",diaSelecionado:"2026-12-20"){id valorViagem valorEstacionamento}}',
+    {}, h);
+  let resposta = await consultar();
+  assert.equal(resposta.errors, undefined);
+  assert.deepEqual(resposta.data.vouchersMotoristaData[0], {
+    id: "21", valorViagem: null, valorEstacionamento: null,
+  });
+  motorista.tipoMotorista = "Agregado";
+  resposta = await consultar();
+  assert.equal(resposta.errors, undefined);
+  assert.deepEqual(resposta.data.vouchersMotoristaData[0], {
+    id: "21", valorViagem: 20, valorEstacionamento: 8,
+  });
+  motorista.tipoMotorista = "Funcionario";
+  resposta = await consultar();
+  assert.equal(resposta.errors, undefined);
+  assert.equal(resposta.data.vouchersMotoristaData[0].valorViagem, null);
 });

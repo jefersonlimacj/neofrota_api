@@ -1,0 +1,7 @@
+import jsQR from './qrlibs/node_modules/jsqr/dist/jsQR.js';import fs from 'node:fs';import sharp from 'sharp';import JSZip from 'jszip';import {PDFDocument,PDFName} from 'pdf-lib';import {inflateSync} from 'node:zlib';
+const dest='../Entrega/NeoFrota-Comercial-WhatsApp.',url='https://wa.me/5571992111240?text=Ol%C3%A1!%20Quero%20agendar%20uma%20demonstra%C3%A7%C3%A3o%20do%20NeoFrota.';
+let p=await PDFDocument.load(fs.readFileSync(dest+'pdf')),last=p.getPages().at(-1),obj=last.node.Resources().lookup(PDFName.of('XObject')),stream=obj.lookup(obj.keys()[0]);console.log(p.getPageCount(),last.node.Annots().lookup(0).lookup(PDFName.of('A')).lookup(PDFName.of('URI')).decodeText()===url);
+async function decode(pic){let {data,info}=await pic.ensureAlpha().raw().toBuffer({resolveWithObject:true});return jsQR(new Uint8ClampedArray(data),info.width,info.height)?.data===url}
+console.log('PDF',await decode(sharp(inflateSync(stream.contents),{raw:{width:1728,height:972,channels:3}})));
+let z=await JSZip.loadAsync(fs.readFileSync(dest+'pptx'));let rel=await z.file('ppt/slides/_rels/slide18.xml.rels').async('string');for(let f of rel.match(/media\/[^"]+png/g)||[]){let b=await z.file('ppt/'+f).async('nodebuffer');console.log(f,await decode(sharp(b).flatten({background:'white'}).resize(404)))}
+console.log('unchanged',Array.from({length:17},(_,i)=>i).every(i=>fs.readFileSync('wa-'+i+'.png').equals(fs.readFileSync('ordem-'+i+'.png'))))

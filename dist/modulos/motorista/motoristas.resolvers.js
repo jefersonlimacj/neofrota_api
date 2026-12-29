@@ -10,6 +10,7 @@ const admin_usuarios_resolvers_1 = require("../admin_usuario/admin_usuarios.reso
 const controleMotoristas_1 = require("./controleMotoristas");
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const acessoFinanceiro_1 = require("./acessoFinanceiro");
+const versaoApp_1 = require("./versaoApp");
 const JWT_SECRET = "MINHA_CHAVE_SECRETA_SUPER_SECRETA";
 async function operadoraDaSessao({ req }) {
     const id = (0, admin_usuarios_resolvers_1.obterAdminId)(req.headers.authorization, "Entre novamente para gerenciar motoristas.");
@@ -30,6 +31,8 @@ function idDoMotorista(id) {
 }
 exports.motoristaResolvers = {
     Query: {
+        politicaAppMotorista: versaoApp_1.politicaAppMotorista,
+        appStoreIdAtualizacaoObrigatoria: (_, _args, { req }) => (0, versaoApp_1.atualizacaoObrigatoriaIOS)(req),
         sessaoMotorista: (_, _args, { req }) => (0, acessoFinanceiro_1.sessaoMotorista)(req),
         async motoristasParaControle(_, { filtro }, contexto) {
             return (0, controleMotoristas_1.listarMotoristasParaControle)(await operadoraDaSessao(contexto), filtro);
@@ -194,7 +197,8 @@ exports.motoristaResolvers = {
                 },
             });
         },
-        loginMotorista: async (_, { email, senha }) => {
+        loginMotorista: async (_, { email, senha }, { req }) => {
+            (0, versaoApp_1.validarVersaoMotorista)(req);
             const motorista = await prisma_1.prisma.motorista.findUnique({
                 where: { email },
                 include: { operadora: { select: { statusOperadora: true } } },

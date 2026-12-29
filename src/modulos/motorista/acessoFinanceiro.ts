@@ -1,8 +1,10 @@
 import type { Request } from "express";
 import { prisma } from "../../prisma";
 import { lerSessao } from "../admin_usuario/admin_usuarios.resolvers";
+import { validarVersaoMotorista } from "./versaoApp";
 
 async function consultar(req: Request) {
+  validarVersaoMotorista(req);
   const sessao = lerSessao(req.headers.authorization);
   if (!sessao?.motoristaId || !sessao.operadoraId) return null;
   const conta = await prisma.motorista.findUnique({

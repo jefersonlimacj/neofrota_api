@@ -1,0 +1,1 @@
+import fs from 'node:fs';import xl from 'file:///C:/Trabalhos/NeoFrota/NeoFrotaWeb/node_modules/xlsx-js-style/dist/xlsx.min.js';for(let f of ['Web1','Emp1']){let wb=xl.readFile(f+'.xlsx',{bookFiles:true,sheetStubs:true});console.log(wb.Sheets.Dados.O2,Buffer.from(wb.files['xl/worksheets/sheet1.xml'].content).toString().match(/<c r="O2".{0,95}/)?.[0])}

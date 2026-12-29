@@ -1,6 +1,6 @@
 import { historicoVoucher, identificarAutor, prepararEdicao, registrarOrigem, type ContextoVoucher } from "./historicoVoucher";
 import { editarVouchersEmMassa } from "./editarVouchersEmMassa";
-import { concluirPeloMotorista, type Conclusao } from "./conclusaoMotorista";
+import { concluirPeloMotorista, reaberturas, type Conclusao } from "./conclusaoMotorista";
 import { lerSessao } from "../admin_usuario/admin_usuarios.resolvers";
 import { financeiroRestrito, exigirFinanceiro, exigirMotorista } from "../motorista/acessoFinanceiro";
 import { VoucherPassageiro } from "@prisma/client";
@@ -272,7 +272,7 @@ export const voucherResolvers = {
       }
       const { start, end } = formatarDiaSelecionado(args.diaSelecionado);
 
-      return await prisma.voucher.findMany({
+      const viagens = await prisma.voucher.findMany({
         where: {
           AND: [
             { motoristaId: BigInt(sessao.motoristaId), operadoraId: BigInt(sessao.operadoraId) },
@@ -299,6 +299,8 @@ export const voucherResolvers = {
           },
         },
       });
+      const versoes = await reaberturas(prisma, BigInt(sessao.operadoraId), viagens.map(v => v.id));
+      return viagens.map(v => ({ ...v, reaberturaId: String(versoes.get(v.id)?.id ?? 0) }));
     },
 
     vouchersPorMotorista: async (_: any, { motoristaId }: any) => {

@@ -1,0 +1,1 @@
+import {build} from 'file:///C:/Trabalhos/NeoFrota/NeoFrotaWeb/node_modules/vite/dist/node/index.js';await build({root:'C:/Trabalhos/NeoFrota/NeoFrotaWeb',plugins:[{name:'single',configResolved(c){c.build.rollupOptions.output={}}}],logLevel:'error',build:{outDir:'C:/Trabalhos/NeoFrota/NeoFrotaAPI/Comercial/.build/webdemo',emptyOutDir:false}})

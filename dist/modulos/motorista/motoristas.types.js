@@ -47,7 +47,14 @@ exports.motoristaTypes = (0, graphql_tag_1.default) `
     tipoMotorista: String
   }
 
+  type PoliticaAppMotorista {
+    androidMinVersionCode: Int!
+    androidUrl: String!
+  }
+
   type Query {
+    politicaAppMotorista: PoliticaAppMotorista!
+    appStoreIdAtualizacaoObrigatoria: String
     sessaoMotorista: SessaoMotorista
     motoristasParaControle(filtro: FiltroControleMotoristas!): PaginaControleMotoristas!
     motoristas: [Motorista]

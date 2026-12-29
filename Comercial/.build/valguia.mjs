@@ -1,0 +1,1 @@
+import {PDFDocument,PDFName} from 'pdf-lib';import fs from 'node:fs';let doc=await PDFDocument.load(fs.readFileSync('../Entrega/CSN-Coopercam-NeoFrota-Guia.pdf'));console.log(doc.getPageCount(),[1,8].map(i=>doc.getPages()[i].node.Annots().lookup(0).lookup(PDFName.of('A')).lookup(PDFName.of('URI')).decodeText()))

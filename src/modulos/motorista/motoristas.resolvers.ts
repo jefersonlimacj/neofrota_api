@@ -6,6 +6,7 @@ import { listarMotoristasParaControle, type FiltroControleMotoristas } from "./c
 import jwt from "jsonwebtoken";
 import type { Request } from "express";
 import { sessaoMotorista } from "./acessoFinanceiro";
+import { atualizacaoObrigatoriaIOS, politicaAppMotorista, validarVersaoMotorista } from "./versaoApp";
 
 const JWT_SECRET = "MINHA_CHAVE_SECRETA_SUPER_SECRETA";
 
@@ -32,6 +33,9 @@ function idDoMotorista(id: string) {
 
 export const motoristaResolvers = {
   Query: {
+    politicaAppMotorista,
+    appStoreIdAtualizacaoObrigatoria: (_: unknown, _args: unknown, { req }: ContextoMotorista) =>
+      atualizacaoObrigatoriaIOS(req),
     sessaoMotorista: (_: unknown, _args: unknown, { req }: ContextoMotorista) => sessaoMotorista(req),
     async motoristasParaControle(
       _: unknown,
@@ -242,7 +246,9 @@ export const motoristaResolvers = {
     loginMotorista: async (
       _: any,
       { email, senha }: { email: string; senha: string },
+      { req }: ContextoMotorista,
     ) => {
+      validarVersaoMotorista(req);
       const motorista = await prisma.motorista.findUnique({
         where: { email },
         include: { operadora: { select: { statusOperadora: true } } },
