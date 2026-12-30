@@ -13,7 +13,7 @@ export const modeloRotaTypes = gql`
   }
 
   type Query {
-    rotas: [Rota!]
+    rotas(operadoraId: ID, empresaClienteId: ID): [Rota!]
     rota(id: ID!): Rota
     rotaEmpresaClienteId(id: ID!): [Rota]
   }

@@ -171,6 +171,26 @@ export const voucherTypes = gql`
     # Adicione filtros relevantes
   }
 
+  type PaginaVouchersRelatorio {
+    vouchers: [Voucher!]!
+    total: Int!
+  }
+
+  type ResumoVouchersRelatorio {
+    viagem: Float!
+    viagemRepasse: Float!
+    deslocamento: Float!
+    deslocamentoRepasse: Float!
+    pedagio: Float!
+    horaParada: Float!
+    horaParadaRepasse: Float!
+    qntHP: Int!
+    totalMotoristas: Int!
+    totalFixos: Int!
+    totalExtras: Int!
+    totalTurnos: Int!
+  }
+
   input FiltroVouchersInput {
     operadoraId: ID!
     dataInicio: String # Formato esperado: "YYYY-MM-DD"
@@ -261,6 +281,8 @@ export const voucherTypes = gql`
       diaSelecionado: String!
     ): [Voucher!]!
     voucherOperadoraData(operadoraId: ID!, diaSelecionado: String!): [Voucher!]
+    vouchersPaginaRelatorio(filtro: FiltroVouchersInput!, pagina: Int!, limite: Int!): PaginaVouchersRelatorio!
+    resumoVouchersRelatorio(filtro: FiltroVouchersInput!): ResumoVouchersRelatorio!
     vouchersFiltrados(filtro: FiltroVouchersInput!): [Voucher]
     voucherPassageiro(id: ID!): VoucherPassageiro!
     voucherPassageiros: [VoucherPassageiro]

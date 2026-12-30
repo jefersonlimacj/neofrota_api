@@ -3,12 +3,118 @@ import { editarVouchersEmMassa } from "./editarVouchersEmMassa";
 import { concluirPeloMotorista, reaberturas, type Conclusao } from "./conclusaoMotorista";
 import { lerSessao } from "../admin_usuario/admin_usuarios.resolvers";
 import { financeiroRestrito, exigirFinanceiro, exigirMotorista } from "../motorista/acessoFinanceiro";
-import { VoucherPassageiro } from "@prisma/client";
+import { Prisma, VoucherPassageiro } from "@prisma/client";
 import { prisma } from "../../prisma";
 import { validarMotoristasDisponiveis } from "../motorista/motoristaOperacional";
 
 const valorVisivel = async (parent: Record<string, unknown>, _: unknown, { req }: ContextoVoucher,
   info: { fieldName: string }) => (await financeiroRestrito(req)) ? null : parent[info.fieldName];
+
+type FiltroRelatorio = Pick<Prisma.VoucherWhereInput,
+  "tipoCorrida" | "natureza" | "status" | "validacaoCliente"> & {
+  operadoraId: string;
+  dataInicio?: string;
+  dataFim?: string;
+  empresaClienteId?: string;
+  unidadeClienteId?: string;
+  motoristaId?: string;
+  solicitanteId?: string;
+  validadorId?: string;
+  modeloFixoId?: string;
+  modeloTurnoId?: string;
+  rotaId?: string;
+  adminUsuarioId?: string;
+};
+
+function filtroRelatorio(filtro: FiltroRelatorio): Prisma.VoucherWhereInput {
+  const {
+    operadoraId,
+    dataInicio,
+    dataFim,
+    empresaClienteId,
+    unidadeClienteId,
+    motoristaId,
+    solicitanteId,
+    validadorId,
+    modeloFixoId,
+    modeloTurnoId,
+    rotaId,
+    adminUsuarioId,
+    tipoCorrida,
+    natureza,
+    status,
+    validacaoCliente,
+  } = filtro;
+
+  let filtroData: Prisma.DateTimeFilter | undefined;
+
+  if (dataInicio || dataFim) {
+    filtroData = {};
+    if (dataInicio) {
+      // Início do dia
+      filtroData.gte = new Date(`${dataInicio}T00:00:00.000Z`);
+    }
+    if (dataFim) {
+      // Para o 'Até', adicionamos 1 dia para pegar até as 23:59:59 do dia selecionado
+      const end = new Date(`${dataFim}T00:00:00.000Z`);
+      end.setUTCDate(end.getUTCDate() + 1);
+      filtroData.lt = end;
+    }
+  }
+
+  return {
+    operadoraId: BigInt(operadoraId),
+    dataHoraProgramado: filtroData,
+
+    empresaClienteId: empresaClienteId ? BigInt(empresaClienteId) : undefined,
+    unidadeClienteId: unidadeClienteId ? BigInt(unidadeClienteId) : undefined,
+    motoristaId: motoristaId ? BigInt(motoristaId) : undefined,
+    solicitanteId: solicitanteId ? BigInt(solicitanteId) : undefined,
+    validadorId: validadorId ? BigInt(validadorId) : undefined,
+    adminUsuarioId: adminUsuarioId ? BigInt(adminUsuarioId) : undefined,
+    tipoCorrida: tipoCorrida || undefined,
+    natureza: natureza || undefined,
+    status: status || undefined,
+    validacaoCliente: validacaoCliente ?? undefined,
+    modeloFixoId: modeloFixoId ? Number(modeloFixoId) : undefined,
+    modeloTurnoId: modeloTurnoId ? Number(modeloTurnoId) : undefined,
+    rotaId: rotaId ? Number(rotaId) : undefined,
+  };
+}
+
+const selecaoVoucherRelatorio = {
+  id: true,
+  carroId: true,
+  origem: true,
+  destino: true,
+  dataHoraProgramado: true,
+  dataHoraConclusao: true,
+  dataHoraValidacao: true,
+  valorViagem: true,
+  valorViagemRepasse: true,
+  valorDeslocamento: true,
+  valorDeslocamentoRepasse: true,
+  valorHoraParada: true,
+  valorHoraParadaRepasse: true,
+  valorPedagio: true,
+  valorEstacionamento: true,
+  qntTempoParado: true,
+  natureza: true,
+  tipoCorrida: true,
+  status: true,
+  observacaoMotorista: true,
+  observacao: true,
+  validacaoCliente: true,
+  empresaCliente: { select: { id: true, nome: true, fotoLogoCliente: true } },
+  unidadeCliente: { select: { id: true, nome: true } },
+  motorista: { select: { id: true, nome: true } },
+  adminUsuario: { select: { id: true, nome: true } },
+  solicitante: { select: { id: true, nome: true } },
+  validador: { select: { id: true, nome: true } },
+  modeloFixo: { select: { id: true, nomeModelo: true } },
+  modeloTurno: { select: { id: true, nomeModelo: true } },
+  rota: { select: { id: true, tributacao: true, origem: true, destino: true } },
+} satisfies Prisma.VoucherSelect;
 
 export const voucherResolvers = {
   Query: {
@@ -128,61 +234,8 @@ export const voucherResolvers = {
 
     vouchersFiltrados: async (_: any, { filtro }: any, { req }: ContextoVoucher) => {
       await exigirFinanceiro(req);
-      const {
-        operadoraId,
-        dataInicio,
-        dataFim,
-        empresaClienteId,
-        unidadeClienteId,
-        motoristaId,
-        solicitanteId,
-        validadorId,
-        modeloFixoId,
-        modeloTurnoId,
-        rotaId,
-        adminUsuarioId,
-        tipoCorrida,
-        natureza,
-        status,
-        validacaoCliente
-      } = filtro;
-
-      let filtroData: any = undefined;
-
-      if (dataInicio || dataFim) {
-        filtroData = {};
-        if (dataInicio) {
-          // Início do dia
-          filtroData.gte = new Date(`${dataInicio}T00:00:00.000Z`);
-        }
-        if (dataFim) {
-          // Para o 'Até', adicionamos 1 dia para pegar até as 23:59:59 do dia selecionado
-          const end = new Date(`${dataFim}T00:00:00.000Z`);
-          end.setUTCDate(end.getUTCDate() + 1);
-          filtroData.lt = end;
-        }
-      }
-
       return await prisma.voucher.findMany({
-        where: {
-          operadoraId: operadoraId, // Obrigatório
-          dataHoraProgramado: filtroData, // Aplica o range de data se existir
-
-          // O Prisma ignora campos undefined dinamicamente!
-          empresaClienteId: empresaClienteId || undefined,
-          unidadeClienteId: unidadeClienteId || undefined,
-          motoristaId: motoristaId || undefined,
-          solicitanteId: solicitanteId || undefined,
-          validadorId: validadorId || undefined,
-          adminUsuarioId: adminUsuarioId || undefined,
-          tipoCorrida: tipoCorrida || undefined,
-          natureza: natureza || undefined,
-          status: status || undefined,
-          validacaoCliente: validacaoCliente ?? undefined,
-          modeloFixoId: modeloFixoId ? Number(modeloFixoId) : undefined,
-          modeloTurnoId: modeloTurnoId ? Number(modeloTurnoId) : undefined,
-          rotaId: rotaId ? Number(rotaId) : undefined,
-        },
+        where: filtroRelatorio(filtro),
         orderBy: { dataHoraProgramado: "desc" }, // Mais recentes primeiro
         include: {
           empresaCliente: true,
@@ -212,6 +265,78 @@ export const voucherResolvers = {
           },
         },
       });
+    },
+
+
+    vouchersPaginaRelatorio: async (_: unknown, { filtro, pagina, limite }: {
+      filtro: FiltroRelatorio;
+      pagina: number;
+      limite: number;
+    }, { req }: ContextoVoucher) => {
+      await exigirFinanceiro(req);
+      if (pagina < 1 || ![50, 100, 500, 1000, 5000, 10000].includes(limite)) {
+        throw new Error("Paginação inválida.");
+      }
+
+      const where = filtroRelatorio(filtro);
+      const [total, vouchers] = await Promise.all([
+        prisma.voucher.count({ where }),
+        prisma.voucher.findMany({
+          where,
+          orderBy: [{ dataHoraProgramado: "desc" }, { id: "desc" }],
+          skip: (pagina - 1) * limite,
+          take: limite,
+          select: selecaoVoucherRelatorio,
+        }),
+      ]);
+
+      return { total, vouchers };
+    },
+
+    resumoVouchersRelatorio: async (_: unknown, { filtro }: { filtro: FiltroRelatorio }, { req }: ContextoVoucher) => {
+      await exigirFinanceiro(req);
+      const where = filtroRelatorio(filtro);
+      const [grupos, motoristas] = await Promise.all([
+        prisma.voucher.groupBy({
+          by: ["natureza", "qntTempoParado"],
+          where,
+          _count: { _all: true },
+          _sum: {
+            valorViagem: true,
+            valorViagemRepasse: true,
+            valorDeslocamento: true,
+            valorDeslocamentoRepasse: true,
+            valorPedagio: true,
+            valorHoraParada: true,
+            valorHoraParadaRepasse: true,
+          },
+        }),
+        prisma.voucher.groupBy({ by: ["motoristaId"], where }),
+      ]);
+
+      const resumo = {
+        viagem: 0, viagemRepasse: 0, deslocamento: 0, deslocamentoRepasse: 0,
+        pedagio: 0, horaParada: 0, horaParadaRepasse: 0, qntHP: 0,
+        totalMotoristas: motoristas.length, totalFixos: 0, totalExtras: 0, totalTurnos: 0,
+      };
+
+      for (const grupo of grupos) {
+        const tempo = grupo.qntTempoParado ?? 0;
+        const quantidade = grupo._count._all;
+        resumo.viagem += Number(grupo._sum.valorViagem);
+        resumo.viagemRepasse += Number(grupo._sum.valorViagemRepasse);
+        resumo.deslocamento += Number(grupo._sum.valorDeslocamento);
+        resumo.deslocamentoRepasse += Number(grupo._sum.valorDeslocamentoRepasse);
+        resumo.pedagio += Number(grupo._sum.valorPedagio);
+        resumo.horaParada += Number(grupo._sum.valorHoraParada) * tempo;
+        resumo.horaParadaRepasse += Number(grupo._sum.valorHoraParadaRepasse) * tempo;
+        resumo.qntHP += tempo * quantidade;
+        if (grupo.natureza === "Fixo") resumo.totalFixos += quantidade;
+        if (grupo.natureza === "Extra") resumo.totalExtras += quantidade;
+        if (grupo.natureza === "Turno") resumo.totalTurnos += quantidade;
+      }
+
+      return resumo;
     },
 
     voucherOperadoraData: async (

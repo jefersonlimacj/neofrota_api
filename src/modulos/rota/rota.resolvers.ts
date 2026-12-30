@@ -82,7 +82,15 @@ async function criarRotaComCategorias(
 
 export const modeloRotaResolvers = {
   Query: {
-    rotas: () => prisma.rota.findMany(),
+    rotas: (_: unknown, { operadoraId, empresaClienteId }: {
+      operadoraId?: string | null;
+      empresaClienteId?: string | null;
+    }) => prisma.rota.findMany({
+      where: {
+        operadoraId: operadoraId == null ? undefined : BigInt(operadoraId),
+        empresaClienteId: empresaClienteId == null ? undefined : BigInt(empresaClienteId),
+      },
+    }),
     rota: (_: any, { id }: { id: number }) =>
       prisma.rota.findUnique({ where: { id: Number(id) } }),
     rotaEmpresaClienteId: (_: any, { id }: { id: number }) =>

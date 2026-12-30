@@ -534,6 +534,7 @@ model Voucher {
 
   passageiros VoucherPassageiro[]
 
+  @@index([operadoraId, dataHoraProgramado(sort: Desc), id(sort: Desc)], map: "voucher_operadora_programacao_id_idx")
   @@map("voucher")
 }
 
